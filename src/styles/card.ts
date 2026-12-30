@@ -19,6 +19,8 @@ export const cardStyles = css`
     overflow: clip;
   }
   .root {
+    display: grid;
+    gap: var(--tile-gap);
     isolation: isolate;
   }
   .tile-wrap {
@@ -29,11 +31,7 @@ export const cardStyles = css`
     position: relative;
     z-index: 1;
     border-radius: var(--tile-border-radius);
-    background: color-mix(
-      in srgb,
-      var(--family-surface) 96%,
-      var(--primary-text-color) 4%
-    );
+    background: var(--tile-face);
     box-shadow: var(--tile-shadow-default);
   }
   button {
@@ -121,7 +119,7 @@ export const cardStyles = css`
     font-size: 38px;
     line-height: 1.05;
     font-weight: 600;
-    letter-spacing: -0.05em;
+    letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
   }
   .battery-value small {
@@ -153,7 +151,7 @@ export const cardStyles = css`
   }
   .range-figure > span:first-child {
     font-size: 24px;
-    font-weight: 550;
+    font-weight: 600;
     letter-spacing: -0.02em;
   }
   .range-figure small {
@@ -178,29 +176,54 @@ export const cardStyles = css`
     text-align: left;
   }
   .family-chip.charging-status.active {
-    background: color-mix(in srgb, var(--family-active) 14%, var(--family-surface));
+    background: color-mix(in srgb, var(--family-active) 16%, transparent);
   }
   .opening-item.warning {
+    color: var(--family-warning-text);
+  }
+  .opening-item.warning ha-icon {
     color: color-mix(in srgb, var(--family-warning) 76%, var(--primary-text-color));
   }
   .openings,
   .opening-pills {
     display: contents;
   }
-  .controls,
   .actions {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
     margin-top: 12px;
   }
+  /* Lock, climate and details are Space Hub device tiles under the car, not pills inside it. */
   .controls {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin-top: 8px;
+    gap: var(--tile-gap);
   }
   .controls:not(:has([data-action='climate'])) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .controls .family-device-face {
+    width: 100%;
+  }
+  /* A lock without a state says so with its own disc; dimming it as well would hide that. */
+  .family-device-face:disabled:has(.family-device-disc.unavailable) {
+    opacity: 1;
+  }
+  /* Just above the shared narrow layout a 36px disc leaves "Unlocking…" too little room. */
+  @container family-device-tile (min-width: 105px) and (max-width: 142px) {
+    .controls .family-device-disc {
+      --disc: 28px;
+    }
+  }
+  /* "Unlocking…" needs more than a third of a 320px phone. */
+  @container vehicle-card (max-width: 330px) {
+    .controls:has([data-action='climate']) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .controls:has([data-action='climate']) .lock-tile {
+      grid-column: 1 / -1;
+    }
   }
   .family-dialog .actions {
     display: grid;
@@ -270,7 +293,7 @@ export const cardStyles = css`
     border-radius: 12px;
     padding: 10px;
     min-height: 52px;
-    background: color-mix(in srgb, var(--primary-text-color) 4%, transparent);
+    background: var(--disc-rest);
     font-size: 13px;
     line-height: 1.4;
     min-width: 0;
@@ -361,19 +384,6 @@ export const cardStyles = css`
     }
     .vehicle-image {
       max-height: 130px;
-    }
-  }
-  @container vehicle-card (max-width:420px) {
-    .controls {
-      gap: 6px;
-    }
-    /* Keep 13px shared labels readable instead of squeezing icon + text. */
-    .controls .family-action {
-      flex-direction: column;
-      gap: 4px;
-      min-height: 64px;
-      padding: 8px 4px;
-      overflow-wrap: normal;
     }
   }
   @container vehicle-details (max-width:340px) {

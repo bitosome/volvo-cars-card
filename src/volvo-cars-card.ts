@@ -3,7 +3,9 @@ import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { designTokens } from './shared/design-tokens';
 import {
+  deviceTile,
   familyStyles,
+  tileStyles,
   headerStyles,
   dialogStyles,
   FamilyFlowController,
@@ -21,7 +23,7 @@ import {
   showEntityMoreInfo,
   UI_ICONS,
 } from './shared/card-primitives';
-import { glowStyles } from './shared/glow';
+import { buildGlow, glowStyles, tileGlow } from './shared/glow';
 import { cardStyles } from './styles/card';
 import {
   available,
@@ -71,6 +73,7 @@ export class VolvoCarsCard extends LitElement {
     designTokens,
     cardStyles,
     familyStyles,
+    tileStyles,
     headerStyles,
     dialogStyles,
     componentStyles,
@@ -424,6 +427,20 @@ export class VolvoCarsCard extends LitElement {
           : locking
             ? 'Lock'
             : 'Unlock';
+    // Busy from the command until the car reports the result.
+    const lockBusy =
+      command?.entity === car.entities.lock || ['locking', 'unlocking'].includes(lock?.state ?? '');
+    const lockMissing =
+      !lock || !['locked', 'unlocked', 'locking', 'unlocking', 'jammed'].includes(lock.state);
+    // An unlocked car stands out as an unlocked lock does in Space Hub.
+    const lockGlow = buildGlow(
+      {
+        weak: 'color-mix(in srgb, var(--switch-lock-unlocked-color, #e53935) 16%, transparent)',
+        strong: 'color-mix(in srgb, var(--switch-lock-unlocked-color, #e53935) 30%, transparent)',
+      },
+      'static',
+      locking,
+    );
     const image = hassUrl(this.hass, car.image ?? '');
     const frame =
       this.imageFrame?.source === image ? this.imageFrame : undefined;
@@ -584,53 +601,60 @@ export class VolvoCarsCard extends LitElement {
                     </div>
                   </div>
                 </div>
-                <div class="controls">
-                  <button
-                    class="family-action ${locking ? 'primary' : 'secondary'}"
-                    data-action="lock"
-                    aria-haspopup=${locking && !lock?.attributes.code_format && !lock?.attributes.code_required ? 'false' : 'dialog'}
-                    title=${`${this.statusLock(car)} — ${lockLabel}`}
-                    aria-label=${`${car.name}: ${this.statusLock(car)}. ${lockLabel}`}
-                    aria-busy=${command?.entity === car.entities.lock ? "true" : "false"}
-                    ?disabled=${
-                      !knownLock ||
-                      this.busy ||
-                      !this.canService('lock', locking ? 'lock' : 'unlock')
-                    }
-                    @click=${(event: Event) => this.lockAction(car, event.currentTarget as HTMLElement)}
-                  >
-                    ${command?.entity === car.entities.lock ? pendingIndicator() : icon(lockIcon)}${lockLabel}</button
-                  >${
-                    climate
-                      ? html`<button
-                          class="family-action secondary"
-                          data-action="climate"
-                          aria-label=${`Climate · ${car.name}`}
-                          aria-haspopup="dialog"
-                          @click=${(event: Event) => this.openDialog('.climate-dialog', event.currentTarget as HTMLElement)}
-                        >
-                          ${icon('mdi:fan')}Climate
-                        </button>`
-                      : nothing
-                  }<button
-                    class="family-action secondary"
-                    data-action="disclosure"
-                    aria-label=${`Details · ${car.name}`}
-                    aria-haspopup="dialog"
-                    aria-controls="car-details-dialog"
-                    @click=${(event: Event) => {
-                      this.openDialog(
-                        '.details-dialog',
-                        event.currentTarget as HTMLElement,
-                      );
-                    }}
-                  >
-                    ${icon(UI_ICONS.details)}Details
-                  </button>
-                </div>
                 ${this.feedback(true)}
                 ${this.liveFeedback()}
               </section>
+            </div>
+            <div class="controls">
+              <div class="family-tile-wrap lock-tile">${tileGlow(lockGlow)}<button
+                class=${`family-device-face${locking ? ' on' : ''}`}
+                data-action="lock"
+                aria-haspopup=${locking && !lock?.attributes.code_format && !lock?.attributes.code_required ? 'false' : 'dialog'}
+                title=${`${this.statusLock(car)} — ${lockLabel}`}
+                aria-label=${`${car.name}: ${this.statusLock(car)}. ${lockLabel}`}
+                aria-busy=${lockBusy ? "true" : "false"}
+                ?disabled=${
+                  !knownLock ||
+                  this.busy ||
+                  !this.canService('lock', locking ? 'lock' : 'unlock')
+                }
+                @click=${(event: Event) => this.lockAction(car, event.currentTarget as HTMLElement)}
+              >
+                ${deviceTile({
+                  name: lockMissing ? 'Lock' : lockLabel,
+                  icon: lockIcon,
+                  on: locking,
+                  tone: 'alert',
+                  pending: lockBusy,
+                  unavailable: lockMissing,
+                })}</button></div
+              >${
+                climate
+                  ? html`<button
+                      class="family-device-face"
+                      data-action="climate"
+                      aria-label=${`Climate · ${car.name}`}
+                      aria-haspopup="dialog"
+                      @click=${(event: Event) => this.openDialog('.climate-dialog', event.currentTarget as HTMLElement)}
+                    >
+                      ${deviceTile({ name: 'Climate', icon: 'mdi:fan' })}
+                    </button>`
+                  : nothing
+              }<button
+                class="family-device-face"
+                data-action="disclosure"
+                aria-label=${`Details · ${car.name}`}
+                aria-haspopup="dialog"
+                aria-controls="car-details-dialog"
+                @click=${(event: Event) => {
+                  this.openDialog(
+                    '.details-dialog',
+                    event.currentTarget as HTMLElement,
+                  );
+                }}
+              >
+                ${deviceTile({ name: 'Details', icon: UI_ICONS.details })}
+              </button>
             </div>
           </div></ha-card
         >

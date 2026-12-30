@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Space Hub look: Lock, Climate and Details are device tiles in a row under the car, with the icon on the left. While the car is unlocked its tile has the red disc, the brighter face and a red glow. The confirmations and commands are unchanged.
+- On a very narrow card (330px or less) the lock takes a row of its own, so "Unlocking…" fits. A tile whose command is running is no longer dimmed, and a lock without a state reads "Lock" and "Unavailable" with an alert disc.
+- Needs `@bitosome/ha-card-ui` 1.14.0.
+
 ## 0.8.1 — 2026-11-03
 
 - Bundle shared UI 1.5.0. The battery bar is the shared family level meter, so it has the same 6px track, colours and target marker as the SmartEVSE battery and the Vallox fan speed. The battery bands (green from 60 %, orange from 20 %, red below 20 %) now come from the shared library.

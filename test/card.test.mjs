@@ -571,25 +571,35 @@ test('locking an unlocked car sends one command and waits for the requested stat
   );
 });
 test('unknown, unavailable, transitional and jammed locks never send commands', async () => {
-  for (const state of [
-    'unknown',
-    'unavailable',
-    'locking',
-    'unlocking',
-    'jammed',
+  // What the tile shows instead of a normal lock: an alert, a busy marker, or the lock alert.
+  for (const [state, icon, words] of [
+    ['unknown', 'mdi:alert-circle-outline', /^Lock\s*Unavailable$/],
+    ['unavailable', 'mdi:alert-circle-outline', /^Lock\s*Unavailable$/],
+    ['locking', undefined, /^Locking…$/],
+    ['unlocking', undefined, /^Unlocking…$/],
+    ['jammed', 'mdi:lock-alert-outline', /^Lock needs attention$/],
   ]) {
     const { card, calls } = await fixture({
       state: states('ex30', { 'lock.volvo_ex30_lock': entity(state) }),
     });
     assert.equal(action(card, 'lock').disabled, true, state);
-    assert.equal(
-      action(card, 'lock').querySelector('ha-icon').icon,
-      'mdi:lock-alert-outline',
-      state,
-    );
+    assert.equal(action(card, 'lock').querySelector('.family-device-disc ha-icon')?.icon, icon, state);
+    assert.equal(!!action(card, 'lock').querySelector('.family-pending-indicator'), !icon, state);
+    assert.equal(action(card, 'lock').getAttribute('aria-busy'), String(!icon), state);
+    assert.match(text(action(card, 'lock')).trim(), words, state);
+    assert.equal(action(card, 'lock').classList.contains('on'), false, state);
     action(card, 'lock').click();
     await settle(card);
     assert.deepEqual(calls, []);
+  }
+});
+test('only an unlocked car lights the lock tile', async () => {
+  for (const state of ['locked', 'unlocked']) {
+    const { card } = await fixture({ state: states('ex30', { 'lock.volvo_ex30_lock': entity(state) }) });
+    const button = action(card, 'lock');
+    assert.equal(button.classList.contains('on'), state === 'unlocked', state);
+    assert.equal(button.querySelector('.family-device-disc').dataset.deviceTone, 'alert', state);
+    assert.equal(!!button.parentElement.querySelector('.glow-overlay'), state === 'unlocked', state);
   }
 });
 test('code-protected locks open HA controls instead of bypassing the code', async () => {
