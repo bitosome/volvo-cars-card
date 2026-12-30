@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 — 2026-12-30
 
 - Space Hub look: Lock, Climate and Details are device tiles in a row under the car, with the icon on the left. While the car is unlocked its tile has the red disc, the brighter face and a red glow. The confirmations and commands are unchanged.
 - On a very narrow card (330px or less) the lock takes a row of its own, so "Unlocking…" fits. A tile whose command is running is no longer dimmed, and a lock without a state reads "Lock" and "Unavailable" with an alert disc.
-- Needs `@bitosome/ha-card-ui` 1.14.0.
+- Uses `@bitosome/ha-card-ui` 1.14.0.
 
 ## 0.8.1 — 2026-11-03
 

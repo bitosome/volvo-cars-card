@@ -687,4 +687,4 @@ cardWindow.customCards.push({
   description: 'Battery, charging, doors, windows and controls for your Volvo.',
   preview: true,
 });
-console.info('VOLVO CARS CARD 0.8.1');
+console.info('VOLVO CARS CARD 0.9.0');
