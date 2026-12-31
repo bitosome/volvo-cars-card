@@ -5,8 +5,9 @@
 - The car's name moved out of the picture tile into the family's header: a disc with a car, lit while charging in the colour of the charging glow, then the name and the charging state. The charging state still opens its Home Assistant details. Power and time left stand under the name.
 - Open doors and windows are tiles with an orange disc between the picture and the controls, in place of the orange pills. So are sensors that are unavailable. Lock, climate and details keep their places when a door opens.
 - A jammed lock says "Needs attention" in full and is no longer dimmed.
-- Battery and range have their label above the value, as every other tile.
-- Details: doors and windows are tiles, three to a row, with the icon in a disc; flash, honk and climate are tiles instead of pills; location and odometer are rows with a disc on the left. Reading timestamps open with a tap, as before.
+- While a command is on its way or the lock cannot be pressed, its tile reads "Lock" with the state under it ("Unlocking…", "Unavailable"), so the three controls stay in one row on the narrowest phone. A pressed tile keeps the keyboard focus until the car answers.
+- Battery and range have their label above the value, as every other tile. The picture tile has the brighter face while the car charges, together with its glow.
+- Details: groups and tiles 8px apart instead of sections with lines between them. The four charging readings are plain facts with a chevron, no longer in the accent colour, and "Ac" is "AC". Doors and windows are tiles, three to a row; the line that repeated the open ones is gone, and only openings without a sensor are named in words. Flash, honk and climate are tiles, location and odometer rows with a disc, and Reading timestamps opens in a tile of its own.
 - Needs `@bitosome/ha-card-ui` 2.0.0.
 
 ## 0.9.0 — 2026-12-30

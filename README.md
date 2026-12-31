@@ -4,7 +4,7 @@ A Home Assistant dashboard card for the official Volvo integration. One card per
 
 Battery, estimated range, cable connection, charging state and open doors/windows are visible together. Lock controls, climate and details stay within reach on phones. The picture supports the overview without hiding the information behind it.
 
-The header names the car and its charging state; its disc is lit while the car charges, with the power and the time left under the name. Everything below the picture is a tile of one shape and size, with its icon in a disc on the left.
+The header names the car and its charging state; its disc and the picture tile are lit while the car charges, with the power and the time left under the name. Everything below the picture is a tile of one shape and size, with its icon in a disc on the left.
 
 ## Install
 
@@ -65,8 +65,8 @@ The Volvo integration does not expose direct start/stop charging commands. Use t
 
 - Every open door/window is a tile of its own between the picture and the controls, so lock, climate and details keep their places; charging information remains visible alongside it. When everything is closed, nothing is shown.
 - An open charge port is expected while a cable is connected. It is excluded from opening warnings in that situation.
-- Missing or unavailable readings never become “closed.” Core door/window/tailgate sensors are required for a complete summary; unsupported optional openings are identified in Details.
-- **Unlock** asks for confirmation, bound to the same car and action. **Lock** acts explicitly when the car is unlocked. The padlock icon shows the reported current state; the label describes the action. While a command is pending, a spinner replaces the icon inside that button. It does not switch to the requested state before confirmation from the car. Unknown/transitional states disable the control. Code-required locks use Home Assistant's native controls.
+- Missing or unavailable readings never become “closed.” Core door/window/tailgate sensors are required for a complete summary; openings without a sensor are named in Details.
+- **Unlock** asks for confirmation, bound to the same car and action. **Lock** acts explicitly when the car is unlocked. The padlock icon shows the reported current state; the label describes the action. While a command is pending, a spinner replaces the icon, the state stands under the name and a second press does nothing. It does not switch to the requested state before confirmation from the car. Unknown/transitional states disable the control. Code-required locks use Home Assistant's native controls.
 - Commands are serialized. Lock feedback stays pending until the requested lock state is reported; an unrelated telemetry update cannot confirm it. Progress and success do not add notification bars to the main card; assistive technology receives a live announcement. Errors and timeouts remain visible. No retries are sent automatically.
 - **Climate** opens the supported precondition/stop controls. Other supported remote buttons live under Details. Buttons may legitimately be `unknown` before first use; missing/unavailable buttons are omitted.
 - **Details** opens a modal with readings, opening sensors, optional odometer, location more-info and reading timestamps. The card does not expand or move the dashboard. Close it with the close button or Escape; focus returns to Details. Opening a native Home Assistant entity dialog dismisses this modal first. Timestamps describe changes received by Home Assistant, not proof of a live connection. No periodic refresh is forced by the card.
