@@ -11,7 +11,9 @@ import {
   FamilyFlowController,
   renderFamilyDialog,
   componentStyles,
-  pendingIndicator,
+  controlStyles,
+  disclosure,
+  navigationRow,
   notice,
   asyncState,
   stateChip,
@@ -40,6 +42,8 @@ import {
   deriveOpenings,
   numberValue,
   percentValue,
+  type ChargingState,
+  type OpeningsState,
 } from './vehicle-state';
 import { VehicleCommands } from './commands';
 import { getImageFrame, type ImageFrame } from './image-framing';
@@ -58,9 +62,13 @@ export class VolvoCarsCard extends LitElement {
   @state() private config?: VolvoCardConfig;
   @state() private unlockEntity?: string;
   @state() private imageFailed = false;
+  @state() private timestampsOpen = false;
   @state() private imageFrame?: ImageFrame & { source: string };
   private flow = new FamilyFlowController<'details' | 'climate' | 'unlock'>(this, {
-    onChange: (route) => { if (route !== 'unlock') this.unlockEntity = undefined; },
+    onChange: (route) => {
+      if (route !== 'unlock') this.unlockEntity = undefined;
+      if (route !== 'details') this.timestampsOpen = false;
+    },
   });
   private measuredImage?: { element: HTMLImageElement; source: string };
   private lastImage?: string;
@@ -77,6 +85,7 @@ export class VolvoCarsCard extends LitElement {
     headerStyles,
     dialogStyles,
     componentStyles,
+    controlStyles,
     glowStyles,
   ];
   static getConfigElement() {
@@ -102,7 +111,7 @@ export class VolvoCarsCard extends LitElement {
     this.measuredImage = undefined;
   }
   getCardSize() {
-    return this.config?.layout === 'compact' ? 4 : 7;
+    return this.config?.layout === 'compact' ? 6 : 8;
   }
   disconnectedCallback() {
     super.disconnectedCallback();
@@ -222,30 +231,52 @@ export class VolvoCarsCard extends LitElement {
               ? 'Lock needs attention'
               : 'Lock unavailable';
   }
-  private actionButtons(car: ResolvedCar, climate = false) {
+  /** The car's remote buttons that can be pressed now, as tiles. */
+  private actionTiles(car: ResolvedCar, climate = false) {
     const list = car.actions.filter(
       (a) =>
         a.key.includes('climatisation') === climate &&
         pressable(this.entity(a.entity)),
     );
-    return list.map(
-      (a) =>
-        html`<button
-          class="family-action quiet"
-          data-action=${a.key}
-          aria-busy=${this.commands.pending?.entity === a.entity ? 'true' : 'false'}
-          aria-label=${`${a.label} · ${car.name}${this.commands.pending?.entity === a.entity ? ': Sending request' : ''}`}
-          ?disabled=${this.busy || !this.canService('button', 'press')}
-          @click=${() => this.commands.press(a.entity, a.label)}
-        >
-          ${this.commands.pending?.entity === a.entity ? pendingIndicator() : icon(a.icon)}${this.commands.pending?.entity === a.entity ? 'Sending…' : a.label}
-        </button>`,
-    );
+    if (!list.length) return nothing;
+    return html`<div class="family-tile-grid">${list.map((a) => {
+      const pending = this.commands.pending?.entity === a.entity;
+      return html`<button
+        type="button"
+        class="family-device-face"
+        data-action=${a.key}
+        aria-busy=${pending ? 'true' : 'false'}
+        aria-label=${`${a.label} · ${car.name}${pending ? ': Sending request' : ''}`}
+        ?disabled=${this.busy || !this.canService('button', 'press')}
+        @click=${() => this.commands.press(a.entity, a.label)}
+      >${deviceTile({ name: pending ? 'Sending…' : a.label, icon: a.icon, pending })}</button>`;
+    })}</div>`;
   }
   private details(car: ResolvedCar) {
     const charge = deriveCharging(this.hass!, car),
       openings = deriveOpenings(this.hass!, car);
+    const findActions = this.actionTiles(car);
     const odometer = this.entity(car.entities.odometer);
+    const rows = [
+      car.imageEntity && available(this.entity(car.imageEntity))
+        ? navigationRow({
+            label: 'Car location',
+            icon: 'mdi:map-marker-outline',
+            className: 'car-location',
+            onClick: () => this.moreInfo(car.imageEntity),
+          })
+        : undefined,
+      car.show.includes('odometer') && available(odometer)
+        ? navigationRow({
+            label: 'Odometer',
+            icon: 'mdi:counter',
+            trailing: formatHassNumber(this.hass, odometer!.state, {
+              unit: String(odometer!.attributes.unit_of_measurement ?? 'km'),
+            }),
+            onClick: () => this.moreInfo(car.entities.odometer),
+          })
+        : undefined,
+    ].filter((row) => row !== undefined);
     const updates = [
       car.entities.battery,
       car.entities.charging_status,
@@ -295,7 +326,7 @@ export class VolvoCarsCard extends LitElement {
           ? html`<div class="detail-section">
               <h3>Doors & windows</h3>
               <p>${openings.detail}</p>
-              <div class="opening-grid">
+              <div class="family-tile-grid opening-grid">
                 ${car.openings
                   .filter((o) => this.entity(o.entity))
                   .map((o) => {
@@ -308,17 +339,20 @@ export class VolvoCarsCard extends LitElement {
                         ? 'Open'
                         : state === 'off'
                           ? 'Closed'
-                          : 'Unavailable';
+                          : undefined;
                     return html`<button
-                      class="opening-item ${
-                        !expected && state === 'on' ? 'warning' : ''
-                      }"
+                      type="button"
+                      class="family-device-face opening-item"
                       aria-haspopup="dialog"
                       @click=${() => this.moreInfo(o.entity)}
                     >
-                      ${icon(o.icon)}<span
-                        >${o.label}<small>${label}</small></span
-                      >
+                      ${deviceTile({
+                        name: o.label,
+                        icon: o.icon,
+                        state: label,
+                        status: !expected && state === 'on' ? 'warning' : undefined,
+                        unavailable: !label,
+                      })}
                     </button>`;
                   })}
               </div>
@@ -326,68 +360,110 @@ export class VolvoCarsCard extends LitElement {
           : nothing
       }
       ${
-        car.show.includes('actions') && this.actionButtons(car).length
+        car.show.includes('actions') && findActions !== nothing
           ? html`<div class="detail-section">
               <h3>Find your car</h3>
-              <div class="actions">${this.actionButtons(car)}</div>
+              ${findActions}
             </div>`
           : nothing
       }
-      ${
-        car.imageEntity && available(this.entity(car.imageEntity))
-          ? html`<button
-              class="detail-row"
-              data-action="location"
-              aria-haspopup="dialog"
-              @click=${() => this.moreInfo(car.imageEntity)}
-            >
-              <span>${icon('mdi:map-marker-outline')}Car location</span>${icon(
-                'mdi:chevron-right',
+      ${rows.length ? html`<div class="rows">${rows}</div>` : nothing}
+      <div class="update-details">
+        ${disclosure({
+          label: 'Reading timestamps',
+          icon: UI_ICONS.history,
+          expanded: this.timestampsOpen,
+          onToggle: () => (this.timestampsOpen = !this.timestampsOpen),
+          content: html`<p>
+              When these readings last changed in Home Assistant. Unchanged readings
+              keep their timestamp; this is not a live connection check.
+            </p>
+            <dl>
+              ${updates.map(
+                (u) =>
+                  html`<div>
+                    <dt>${u.label}</dt>
+                    <dd>
+                      ${
+                        u.at && Number.isFinite(Date.parse(u.at))
+                          ? html`<time datetime=${u.at}
+                              >${formatHassDateTime(this.hass, u.at)}</time
+                            >`
+                          : html`<span class="family-unavailable">${UNAVAILABLE_TEXT}</span>`
+                      }
+                    </dd>
+                  </div>`,
               )}
-            </button>`
-          : nothing
-      }
-      ${
-        car.show.includes('odometer') && available(odometer)
-          ? html`<button
-              class="detail-row"
-              aria-haspopup="dialog"
-              @click=${() => this.moreInfo(car.entities.odometer)}
-            >
-              <span>Odometer</span
-              ><strong
-                >${formatHassNumber(this.hass, odometer!.state, {
-                  unit: String(odometer!.attributes.unit_of_measurement ?? 'km'),
-                })}</strong
-              >
-            </button>`
-          : nothing
-      }
-      <details class="update-details">
-        <summary>Reading timestamps</summary>
-        <p>
-          When these readings last changed in Home Assistant. Unchanged readings
-          keep their timestamp; this is not a live connection check.
-        </p>
-        <dl>
-          ${updates.map(
-            (u) =>
-              html`<div>
-                <dt>${u.label}</dt>
-                <dd>
-                  ${
-                    u.at && Number.isFinite(Date.parse(u.at))
-                      ? html`<time datetime=${u.at}
-                          >${formatHassDateTime(this.hass, u.at)}</time
-                        >`
-                      : html`<span class="family-unavailable">${UNAVAILABLE_TEXT}</span>`
-                  }
-                </dd>
-              </div>`,
-          )}
-        </dl>
-      </details>
+            </dl>`,
+        })}
+      </div>
     </section>`;
+  }
+  private header(car: ResolvedCar, charge: ChargingState, fill?: string) {
+    const progress = charge.active
+      ? [charge.power, charge.remaining ? `${charge.remaining} remaining` : undefined].filter(Boolean).join(' · ')
+      : '';
+    return html`<header
+      class="family-header"
+      style=${charge.active && fill ? `--family-brand-fill:${fill}` : nothing}
+    >
+      <span class=${`family-brand${charge.active ? ' on' : ''}`}>${icon('mdi:car-electric')}</span>
+      <div class="family-identity">
+        <div class="family-title-row">
+          <h2 class="family-title">${car.name}</h2>
+          ${stateChip({
+            label: charge.label,
+            // Charging keeps the neutral tone plus the card-owned active tint; unknown plug data is unavailable.
+            tone: charge.tone === 'error' ? 'error' : charge.connection === 'unknown' ? 'unavailable' : 'neutral',
+            className: `charging-status ${charge.tone}`,
+            hasPopup: 'dialog',
+            onClick: () =>
+              this.moreInfo(
+                charge.connection === 'fault' ||
+                  charge.connection === 'unknown'
+                  ? car.entities.charging_connection
+                  : car.entities.charging_status,
+              ),
+          })}
+        </div>
+        ${progress ? html`<div class="family-subtitle">${progress}</div>` : nothing}
+      </div>
+    </header>`;
+  }
+  /**
+   * What is open, and what cannot be told, one tile each. A grid of its own: a door that opens
+   * must not move the lock.
+   */
+  private openings(openings: OpeningsState) {
+    const { open, unknown } = openings;
+    if (!open.length && !unknown.length) return nothing;
+    return html`<div class="family-tile-grid openings">
+      ${open.map(
+        (o) => html`<button
+          type="button"
+          class="family-device-face"
+          data-opening=${o.key}
+          aria-label=${`${o.label} open`}
+          aria-haspopup="dialog"
+          @click=${() => this.moreInfo(o.entity)}
+        >${deviceTile({ name: o.label, icon: o.icon, state: 'Open', status: 'warning' })}</button>`,
+      )}
+      ${
+        unknown.length
+          ? html`<div class="family-device-face" title=${openings.detail}>
+              ${deviceTile({
+                name: 'Doors & windows',
+                icon: 'mdi:help-circle-outline',
+                state:
+                  !open.length && openings.label === 'Openings unavailable'
+                    ? UNAVAILABLE_TEXT
+                    : `${unknown.length} ${unknown.length === 1 ? 'sensor unavailable' : 'sensors unavailable'}`,
+                status: 'unavailable',
+              })}
+            </div>`
+          : nothing
+      }
+    </div>`;
   }
   protected render() {
     const car = this.car;
@@ -432,6 +508,7 @@ export class VolvoCarsCard extends LitElement {
       command?.entity === car.entities.lock || ['locking', 'unlocking'].includes(lock?.state ?? '');
     const lockMissing =
       !lock || !['locked', 'unlocked', 'locking', 'unlocking', 'jammed'].includes(lock.state);
+    const jammed = lock?.state === 'jammed';
     // An unlocked car stands out as an unlocked lock does in Space Hub.
     const lockGlow = buildGlow(
       {
@@ -454,15 +531,13 @@ export class VolvoCarsCard extends LitElement {
     return html`<div class="outer">
         <ha-card
           ><div class="root">
+            ${this.header(car, charge, glow.fill)}
             <div class="tile-wrap">
               <div class="glow-under" style=${glow.style}>${glow.overlay}</div>
               <section
                 class="surface vehicle ${car.layout}"
                 aria-label=${`${car.name} status`}
               >
-                <header class="identity family-header">
-                  <h2 class="family-title">${car.name}</h2>
-                </header>
                 ${
                   image && !this.imageFailed
                     ? html`<div
@@ -491,7 +566,11 @@ export class VolvoCarsCard extends LitElement {
                     @click=${() => this.moreInfo(car.entities.battery)}
                     aria-label=${`Battery ${battery === undefined ? 'unavailable' : `${battery} percent`}`}
                   >
-                    ${
+                    <span class="caption"
+                      >Battery${
+                        target !== undefined ? ` · Target ${target}%` : ''
+                      }</span
+                    >${
                       battery === undefined
                         ? html`<span class="battery-value family-unavailable"
                             >${UNAVAILABLE_TEXT}</span
@@ -499,23 +578,19 @@ export class VolvoCarsCard extends LitElement {
                         : html`<span class="battery-value"
                             >${formatHassNumber(this.hass, battery, { digits: 0 })}<small>%</small></span
                           >`
-                    }<span class="caption"
-                      >Battery${
-                        target !== undefined ? ` · Target ${target}%` : ''
-                      }</span
-                    >
+                    }
                   </button>
                   <div class="range-figure">
-                    ${
+                    <span class="caption">Estimated range</span>${
                       rangeValue !== undefined && rangeValue >= 0
-                        ? html`<span
+                        ? html`<span class="range-value"
                             >${formatHassNumber(this.hass, rangeValue, { digits: 0 })}
                             <small
                               >${range?.attributes.unit_of_measurement ?? 'km'}</small
                             ></span
                           >`
-                        : html`<span class="family-unavailable">${UNAVAILABLE_TEXT}</span>`
-                    }<span class="caption">Estimated range</span>
+                        : html`<span class="range-value family-unavailable">${UNAVAILABLE_TEXT}</span>`
+                    }
                   </div>
                 </div>
                 ${levelMeter({
@@ -529,83 +604,12 @@ export class VolvoCarsCard extends LitElement {
                   target,
                   className: 'battery-meter',
                 })}
-                <div class="status-overview">
-                  ${stateChip({
-                    label: charge.label,
-                    // Charging keeps the neutral tone plus the card-owned active tint; unknown plug data is unavailable.
-                    tone: charge.tone === 'error' ? 'error' : charge.connection === 'unknown' ? 'unavailable' : 'neutral',
-                    className: `charging-status ${charge.tone}`,
-                    hasPopup: 'dialog',
-                    icon:
-                      charge.tone === 'error'
-                        ? 'mdi:alert-circle-outline'
-                        : charge.active
-                          ? 'mdi:battery-charging-outline'
-                          : charge.connection === 'disconnected'
-                            ? 'mdi:power-plug-off-outline'
-                            : 'mdi:ev-station',
-                    secondary:
-                      charge.active && (charge.power || charge.remaining)
-                        ? [
-                            charge.power,
-                            charge.remaining ? `${charge.remaining} remaining` : undefined,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')
-                        : undefined,
-                    onClick: () =>
-                      this.moreInfo(
-                        charge.connection === 'fault' ||
-                          charge.connection === 'unknown'
-                          ? car.entities.charging_connection
-                          : car.entities.charging_status,
-                      ),
-                  })}
-                  <div
-                    class="openings ${openings.tone} ${
-                      openings.open.length || openings.unknown.length
-                        ? 'needs-attention'
-                        : ''
-                    }"
-                  >
-                    <div class="opening-pills">
-                      ${openings.open.map(
-                        (o) =>
-                          html`<button
-                            type="button"
-                            class="family-chip opening-pill"
-                            data-tone="warning"
-                            data-opening=${o.key}
-                            aria-label=${`${o.label} open`}
-                            aria-haspopup="dialog"
-                            @click=${() => this.moreInfo(o.entity)}
-                          >
-                            ${icon(o.icon)}${o.label}
-                          </button>`,
-                      )}
-                      ${
-                        openings.unknown.length
-                          ? stateChip({
-                              label:
-                                !openings.open.length &&
-                                openings.label === 'Openings unavailable'
-                                  ? openings.label
-                                  : `${openings.unknown.length} ${openings.unknown.length === 1 ? 'sensor unavailable' : 'sensors unavailable'}`,
-                              icon: 'mdi:help-circle-outline',
-                              tone: 'unavailable',
-                              title: openings.detail,
-                              className: 'opening-pill',
-                            })
-                          : nothing
-                      }
-                    </div>
-                  </div>
-                </div>
-                ${this.feedback(true)}
-                ${this.liveFeedback()}
               </section>
             </div>
-            <div class="controls">
+            ${this.feedback(true)}
+            ${this.liveFeedback()}
+            ${this.openings(openings)}
+            <div class="controls family-tile-grid">
               <div class="family-tile-wrap lock-tile">${tileGlow(lockGlow)}<button
                 class=${`family-device-face${locking ? ' on' : ''}`}
                 data-action="lock"
@@ -621,7 +625,9 @@ export class VolvoCarsCard extends LitElement {
                 @click=${(event: Event) => this.lockAction(car, event.currentTarget as HTMLElement)}
               >
                 ${deviceTile({
-                  name: lockMissing ? 'Lock' : lockLabel,
+                  name: lockMissing || jammed ? 'Lock' : lockLabel,
+                  state: jammed ? 'Needs attention' : undefined,
+                  status: jammed ? 'warning' : undefined,
                   icon: lockIcon,
                   on: locking,
                   tone: 'alert',
@@ -666,7 +672,7 @@ export class VolvoCarsCard extends LitElement {
         long: this.flow.current === 'details',
         bodyClass: this.flow.current === 'details' ? 'details-content' : undefined,
         content: html`${this.liveFeedback(true)}${this.flow.current === 'details' ? html`${this.feedback()}${this.details(car)}`
-          : this.flow.current === 'climate' ? html`<p>Precondition the cabin before you leave.</p><div class="actions">${this.actionButtons(car, true)}</div>${this.feedback()}`
+          : this.flow.current === 'climate' ? html`<p>Precondition the cabin before you leave.</p>${this.actionTiles(car, true)}${this.feedback()}`
           : html`<p>This unlocks the car remotely.</p>`}`,
         footerLayout: 'equal',
         footer: this.flow.current === 'unlock' ? html`
@@ -687,4 +693,4 @@ cardWindow.customCards.push({
   description: 'Battery, charging, doors, windows and controls for your Volvo.',
   preview: true,
 });
-console.info('VOLVO CARS CARD 0.9.0');
+console.info('VOLVO CARS CARD 0.10.0');

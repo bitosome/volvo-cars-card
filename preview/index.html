@@ -123,6 +123,9 @@
             <option>390</option>
             <option selected>480</option>
             <option>600</option></select
+          ><select id="layout" aria-label="Layout">
+            <option value="banner" selected>Overview</option>
+            <option value="compact">Compact</option></select
           ><button id="theme">Light theme</button>
         </div>
       </header>
@@ -244,6 +247,14 @@
               unit_of_measurement: 'km',
             }),
             ['device_tracker.' + p + 'location']: ent('home'),
+            // As SmartEVSE publishes it: the colours and effects of its light strip.
+            'sensor.preview_controller': ent('idle', {
+              wled_visuals: {
+                idle: { color: [0, 100, 255], fx: 0, sx: 0, ix: 128 },
+                charging: { color: [0, 255, 0], fx: 41, sx: 80, ix: 100 },
+                error: { color: [255, 0, 0], fx: 2, sx: 60, ix: 200 },
+              },
+            }),
           };
           for (const door of doors)
             states['binary_sensor.' + p + door] = ent(
@@ -276,6 +287,8 @@
             car: key,
             name: 'Volvo ' + key.toUpperCase(),
             image: './car.svg',
+            layout: document.querySelector('#layout').value,
+            controller_entity: 'sensor.preview_controller',
             show: ['charging', 'openings', 'actions', 'odometer'],
           });
           node.hass = hass;
@@ -287,7 +300,8 @@
           );
         }
       }
-      document.querySelector('#scenario').addEventListener('change', update);
+      for (const id of ['scenario', 'layout'])
+        document.getElementById(id).addEventListener('change', update);
       document
         .querySelector('#width')
         .addEventListener('change', (event) =>

@@ -45,8 +45,7 @@ export const cardStyles = css`
     opacity: 0.45;
     cursor: default;
   }
-  button:focus-visible,
-  summary:focus-visible {
+  button:focus-visible {
     outline: 3px solid var(--primary-color);
     outline-offset: 3px;
   }
@@ -66,8 +65,16 @@ export const cardStyles = css`
   p {
     margin: 0;
   }
-  .identity.family-header {
-    padding: 0;
+  .root > .family-header {
+    position: relative;
+    z-index: 1;
+  }
+  .family-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    min-width: 0;
   }
   .vehicle-image {
     height: var(--image-height, 140px);
@@ -112,7 +119,7 @@ export const cardStyles = css`
     border: 0;
     background: transparent;
     border-radius: 10px;
-    padding: 0 0 4px;
+    padding: 0;
     min-height: 44px;
   }
   .battery-value {
@@ -131,7 +138,7 @@ export const cardStyles = css`
   }
   /* Missing readings say Unavailable without a unit, at a calm label size. */
   .battery-value.family-unavailable,
-  .range-figure > span.family-unavailable {
+  .range-value.family-unavailable {
     font-size: 18px;
     font-weight: 600;
     line-height: 1.4;
@@ -141,15 +148,13 @@ export const cardStyles = css`
     font-size: 12px;
     line-height: 1.4;
     color: var(--family-muted);
-    margin-top: 3px;
   }
   .range-figure {
     display: grid;
     text-align: right;
-    padding-bottom: 4px;
     font-variant-numeric: tabular-nums;
   }
-  .range-figure > span:first-child {
+  .range-value {
     font-size: 24px;
     font-weight: 600;
     letter-spacing: -0.02em;
@@ -163,51 +168,24 @@ export const cardStyles = css`
   .battery-meter {
     margin-top: 7px;
   }
-  .status-overview {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 10px;
-    flex-wrap: wrap;
-  }
-  .family-chip.charging-status,
-  .family-chip.opening-pill {
+  /* As low as every chip of a header, with a target of 44px. */
+  .family-chip.charging-status {
+    position: relative;
     max-width: 100%;
+    min-height: 28px;
     text-align: left;
   }
+  .family-chip.charging-status::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
   .family-chip.charging-status.active {
-    background: color-mix(in srgb, var(--family-active) 16%, transparent);
-  }
-  .opening-item.warning {
-    color: var(--family-warning-text);
-  }
-  .opening-item.warning ha-icon {
-    color: color-mix(in srgb, var(--family-warning) 76%, var(--primary-text-color));
-  }
-  .openings,
-  .opening-pills {
-    display: contents;
-  }
-  .actions {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-top: 12px;
+    background: color-mix(in srgb, var(--family-brand-fill, var(--family-active)) 16%, transparent);
   }
   /* Lock, climate and details are Space Hub device tiles under the car, not pills inside it. */
-  .controls {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--tile-gap);
-  }
-  .controls:not(:has([data-action='climate'])) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .controls .family-device-face {
-    width: 100%;
-  }
-  /* A lock without a state says so with its own disc; dimming it as well would hide that. */
-  .family-device-face:disabled:has(.family-device-disc.unavailable) {
+  /* A lock that is jammed or without a state says so with its own disc; dimming it as well would hide that. */
+  .family-device-face:disabled:has(.family-device-disc:is(.unavailable, [data-tone])) {
     opacity: 1;
   }
   /* Just above the shared narrow layout a 36px disc leaves "Unlocking…" too little room. */
@@ -221,14 +199,12 @@ export const cardStyles = css`
     .controls:has([data-action='climate']) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .controls:has([data-action='climate']) .lock-tile {
+    .controls:has([data-action='climate']) > * {
+      grid-column: auto;
+    }
+    .controls:has([data-action='climate']) > .lock-tile {
       grid-column: 1 / -1;
     }
-  }
-  .family-dialog .actions {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
-    align-items: stretch;
   }
   .details {
     margin-top: 16px;
@@ -278,62 +254,27 @@ export const cardStyles = css`
     overflow-wrap: anywhere;
     text-align: right;
   }
-  .opening-grid {
+  .opening-grid,
+  .detail-section > .family-tile-grid,
+  .climate-dialog p + .family-tile-grid {
+    margin-top: 12px;
+  }
+  .rows {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-    margin-top: 10px;
+    gap: var(--tile-gap);
+    padding-top: 16px;
   }
-  .opening-item {
-    display: flex;
-    align-items: center;
-    text-align: left;
-    gap: 8px;
-    border: 0;
-    border-radius: 12px;
-    padding: 10px;
-    min-height: 52px;
-    background: var(--disc-rest);
-    font-size: 13px;
-    line-height: 1.4;
-    min-width: 0;
+  .rows .family-row-trailing {
+    flex: none;
   }
-  .opening-item > span {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .opening-item small {
-    display: block;
-    color: var(--family-muted);
-    margin-top: 3px;
-  }
-  .opening-item ha-icon {
-    width: 18px;
-    height: 18px;
-    --mdc-icon-size: 18px;
-    flex-basis: 18px;
-  }
-  .detail-row {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    width: 100%;
-    min-height: 44px;
-    border: 0;
-    background: transparent;
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-    padding: 12px 0;
-  }
+  /* In line with the rows above it. */
   .update-details {
-    font-size: 11px;
-    color: var(--family-muted);
+    margin-top: 4px;
+    padding-inline: 12px;
   }
-  .update-details summary {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    cursor: pointer;
+  .update-details .family-disclosure-toggle {
+    gap: 12px;
+    padding: 0;
   }
   .update-details time {
     font-variant-numeric: tabular-nums;
@@ -352,9 +293,6 @@ export const cardStyles = css`
     margin-top: 0;
     border-top: 0;
   }
-  dialog .actions > * {
-    flex: 1;
-  }
   .empty {
     padding: 8px 12px;
   }
@@ -365,7 +303,8 @@ export const cardStyles = css`
   }
   .compact .energy {
     min-height: 80px;
-    align-items: center;
+    align-items: flex-end;
+    align-content: center;
     flex-wrap: wrap;
     justify-content: flex-start;
   }
@@ -375,7 +314,7 @@ export const cardStyles = css`
   .compact .range-figure {
     text-align: left;
   }
-  .compact .range-figure > span:first-child {
+  .compact .range-value {
     font-size: 18px;
   }
   @container vehicle-card (max-width:360px) {
@@ -386,10 +325,13 @@ export const cardStyles = css`
       max-height: 130px;
     }
   }
-  @container vehicle-details (max-width:340px) {
-    .opening-grid {
-      grid-template-columns: 1fr;
+  /* "Unavailable" needs more than a third of a 320px phone. */
+  @container vehicle-details (max-width:280px) {
+    .family-tile-grid.opening-grid > * {
+      grid-column: span 3;
     }
+  }
+  @container vehicle-details (max-width:340px) {
     dl > div {
       gap: 8px;
     }
