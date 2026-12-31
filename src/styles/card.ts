@@ -154,10 +154,6 @@ export const cardStyles = css`
     gap: var(--tile-gap);
     min-width: 0;
   }
-  /* A little more room above the name of a grid than between it and its tiles. */
-  .family-section-title {
-    padding-block-start: 6px;
-  }
   .details-content {
     container: vehicle-details / inline-size;
   }
