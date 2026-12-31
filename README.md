@@ -4,6 +4,8 @@ A Home Assistant dashboard card for the official Volvo integration. One card per
 
 Battery, estimated range, cable connection, charging state and open doors/windows are visible together. Lock controls, climate and details stay within reach on phones. The picture supports the overview without hiding the information behind it.
 
+The header names the car and its charging state; its disc is lit while the car charges, with the power and the time left under the name. Everything below the picture is a tile of one shape and size, with its icon in a disc on the left.
+
 ## Install
 
 Add `https://github.com/bitosome/volvo-cars-card` in HACS **Custom repositories**, category **Dashboard**, and download the latest release. Reload the browser, then add **Volvo Cars Card**.
@@ -61,7 +63,7 @@ The Volvo integration does not expose direct start/stop charging commands. Use t
 
 ## Openings and controls
 
-- Every open door/window is named in a visible pill; charging information remains visible alongside it.
+- Every open door/window is a tile of its own between the picture and the controls, so lock, climate and details keep their places; charging information remains visible alongside it. When everything is closed, nothing is shown.
 - An open charge port is expected while a cable is connected. It is excluded from opening warnings in that situation.
 - Missing or unavailable readings never become “closed.” Core door/window/tailgate sensors are required for a complete summary; unsupported optional openings are identified in Details.
 - **Unlock** asks for confirmation, bound to the same car and action. **Lock** acts explicitly when the car is unlocked. The padlock icon shows the reported current state; the label describes the action. While a command is pending, a spinner replaces the icon inside that button. It does not switch to the requested state before confirmation from the car. Unknown/transitional states disable the control. Code-required locks use Home Assistant's native controls.
@@ -103,4 +105,4 @@ Details, Climate and Unlock use the shared shell. Unlock confirmation uses equal
 
 ### SmartEVSE charging glows
 
-Set `controller_entity: sensor.your_smartevse_controller` (or select **Charging glow controller** in the visual editor) to reuse the controller's `wled_visuals` colors, intensity and pulse speed. The car's own confirmed charging state selects charging, connected/idle (including completed or scheduled), or fault. Disconnected cars remain neutral, matching the charger card. Missing/unavailable controllers, unknown connection state or invalid palettes produce no glow. This is display-only and never commands the charger or car. Glows use the shared UI library, respect reduced motion and remain behind the vehicle tile, bounded by the card.
+Set `controller_entity: sensor.your_smartevse_controller` (or select **Charging glow controller** in the visual editor) to reuse the controller's `wled_visuals` colors, intensity and pulse speed. The car's own confirmed charging state selects charging, connected/idle (including completed or scheduled), or fault. Disconnected cars remain neutral, matching the charger card. Missing/unavailable controllers, unknown connection state or invalid palettes produce no glow. This is display-only and never commands the charger or car. While the car charges, the disc in the header has the glow's colour; without a controller it uses the family's colour for work in progress. Glows use the shared UI library, respect reduced motion and remain behind the vehicle tile, bounded by the card.

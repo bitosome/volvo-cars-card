@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.0 — 2026-12-31
+
+- The car's name moved out of the picture tile into the family's header: a disc with a car, lit while charging in the colour of the charging glow, then the name and the charging state. The charging state still opens its Home Assistant details. Power and time left stand under the name.
+- Open doors and windows are tiles with an orange disc between the picture and the controls, in place of the orange pills. So are sensors that are unavailable. Lock, climate and details keep their places when a door opens.
+- A jammed lock says "Needs attention" in full and is no longer dimmed.
+- Battery and range have their label above the value, as every other tile.
+- Details: doors and windows are tiles, three to a row, with the icon in a disc; flash, honk and climate are tiles instead of pills; location and odometer are rows with a disc on the left. Reading timestamps open with a tap, as before.
+- Needs `@bitosome/ha-card-ui` 2.0.0.
+
 ## 0.9.0 — 2026-12-30
 
 - Space Hub look: Lock, Climate and Details are device tiles in a row under the car, with the icon on the left. While the car is unlocked its tile has the red disc, the brighter face and a red glow. The confirmations and commands are unchanged.
