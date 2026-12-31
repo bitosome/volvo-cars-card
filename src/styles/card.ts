@@ -167,7 +167,6 @@ export const cardStyles = css`
   }
   .compact .energy {
     min-height: 80px;
-    align-items: flex-end;
     align-content: center;
     flex-wrap: wrap;
     justify-content: flex-start;
