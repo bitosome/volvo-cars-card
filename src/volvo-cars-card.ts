@@ -21,6 +21,7 @@ import {
   asyncState,
   stateChip,
   levelMeter,
+  mainReading,
   batteryTone,
   formatHassNumber,
   formatHassDateTime,
@@ -367,7 +368,7 @@ export class VolvoCarsCard extends LitElement {
       ${
         car.show.includes('openings')
           ? html`<section class="tile-section">
-              <h3>Doors & windows</h3>
+              <h3 class="family-section-title">Doors & windows</h3>
               ${
                 monitored.length
                   ? html`<div class="family-tile-grid opening-grid">
@@ -418,7 +419,7 @@ export class VolvoCarsCard extends LitElement {
       ${
         car.show.includes('actions') && findActions !== nothing
           ? html`<section class="tile-section">
-              <h3>Find your car</h3>
+              <h3 class="family-section-title">Find your car</h3>
               ${findActions}
             </section>`
           : nothing
@@ -581,22 +582,17 @@ export class VolvoCarsCard extends LitElement {
                     @click=${() => this.moreInfo(car.entities.battery)}
                     aria-label=${`Battery ${battery === undefined ? 'unavailable' : `${battery} percent`}`}
                   >
-                    <span class="caption"
-                      >Battery${
-                        target !== undefined ? ` · Target ${target}%` : ''
-                      }</span
-                    >${
-                      battery === undefined
-                        ? html`<span class="battery-value family-unavailable"
-                            >${UNAVAILABLE_TEXT}</span
-                          >`
-                        : html`<span class="battery-value"
-                            >${formatHassNumber(this.hass, battery, { digits: 0 })}<small>%</small></span
-                          >`
-                    }
+                    ${mainReading({
+                      label: `Battery${target !== undefined ? ` · Target ${target}%` : ''}`,
+                      value:
+                        battery === undefined
+                          ? undefined
+                          : formatHassNumber(this.hass, battery, { digits: 0 }),
+                      unit: '%',
+                    })}
                   </button>
-                  <div class="range-figure">
-                    <span class="caption">Estimated range</span>${
+                  <div class="range-figure family-main-reading">
+                    <span class="family-main-label">Estimated range</span>${
                       rangeValue !== undefined && rangeValue >= 0
                         ? html`<span class="range-value"
                             >${formatHassNumber(this.hass, rangeValue, { digits: 0 })}
@@ -661,7 +657,7 @@ export class VolvoCarsCard extends LitElement {
               ? html`${this.actionTiles(car, true)}
                   <p class="family-hint">Precondition the cabin before you leave.</p>
                   ${this.feedback()}`
-              : html`<section class="family-surface family-group"><p>This unlocks the car remotely.</p></section>`
+              : html`<p class="family-message">This unlocks the car remotely.</p>`
         }</div>`,
         footerLayout: 'equal',
         footer: this.flow.current === 'unlock' ? html`

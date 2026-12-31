@@ -50,11 +50,6 @@ export const cardStyles = css`
     padding: 12px;
     overflow: hidden;
   }
-  h2,
-  h3,
-  p {
-    margin: 0;
-  }
   .root > .family-header {
     position: relative;
     z-index: 1;
@@ -90,7 +85,8 @@ export const cardStyles = css`
   }
   .energy {
     display: flex;
-    align-items: flex-end;
+    /* Both numbers stand on one line. */
+    align-items: last baseline;
     justify-content: space-between;
     gap: 12px;
     margin-top: 4px;
@@ -104,35 +100,7 @@ export const cardStyles = css`
     padding: 0;
     min-height: 44px;
   }
-  .battery-value {
-    font-size: 38px;
-    line-height: 1.05;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
-  }
-  .battery-value small {
-    font-size: 18px;
-    margin-left: 3px;
-    font-weight: 500;
-    color: var(--secondary-text-color);
-    letter-spacing: -0.02em;
-  }
-  /* Missing readings say Unavailable without a unit, at a calm label size. */
-  .battery-value.family-unavailable,
-  .range-value.family-unavailable {
-    font-size: 18px;
-    font-weight: 400;
-    line-height: 1.4;
-    letter-spacing: normal;
-  }
-  .caption {
-    font-size: 12px;
-    line-height: 1.4;
-    color: var(--secondary-text-color);
-  }
   .range-figure {
-    display: grid;
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
@@ -140,6 +108,13 @@ export const cardStyles = css`
     font-size: 24px;
     font-weight: 600;
     letter-spacing: -0.02em;
+  }
+  /* As calm as a missing battery level. */
+  .range-value.family-unavailable {
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 1.4;
+    letter-spacing: normal;
   }
   .range-figure small {
     font-size: 13px;
@@ -179,20 +154,9 @@ export const cardStyles = css`
     gap: var(--tile-gap);
     min-width: 0;
   }
-  /* The heading of a grid of tiles, in line with the heading inside a group. */
-  .tile-section > h3 {
-    margin-top: 8px;
-    padding-inline: 12px;
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 1.4;
-  }
-  .family-group > p:not(.family-hint) {
-    font-size: 13px;
-    line-height: 1.5;
-  }
-  .family-disclosure-content > .family-hint {
-    padding-inline: 0;
+  /* A little more room above the name of a grid than between it and its tiles. */
+  .family-section-title {
+    padding-block-start: 6px;
   }
   .details-content {
     container: vehicle-details / inline-size;

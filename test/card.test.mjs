@@ -504,6 +504,25 @@ test('unlocking requires confirmation and cancellation sends nothing', async () 
   assert.equal(action(card, 'lock').querySelector('ha-icon').icon, 'mdi:lock-open-variant-outline');
   assert.equal(text(action(card, 'lock')), 'Lock');
 });
+test('the battery level is the family\'s main reading, with the range beside it', async () => {
+  const { card } = await fixture();
+  const [battery, range] = root(card).querySelector('.energy').children;
+  assert.ok(battery.matches('button.battery-figure'));
+  assert.equal(text(battery.querySelector('.family-main-reading > .family-main-label')), 'Battery · Target 90%');
+  assert.equal(text(battery.querySelector('.family-main-value')), '41%');
+  assert.equal(text(battery.querySelector('.family-main-value small')), '%');
+  assert.equal(text(range.querySelector('.family-main-label')), 'Estimated range');
+  assert.match(text(range.querySelector('.range-value')), /^138\s+km$/);
+});
+test('the unlock confirmation asks in the family\'s plain text, not on a tile', async () => {
+  const { card } = await fixture();
+  action(card, 'lock').click();
+  await settle(card);
+  const message = root(card).querySelector('.unlock-dialog .family-message');
+  assert.equal(text(message), 'This unlocks the car remotely.');
+  assert.ok(message.closest('.family-surface, .family-group') === null);
+  assert.ok(root(card).querySelector('.unlock-dialog .family-dialog-footer').classList.contains('equal'));
+});
 test('an unlock confirmation cannot become a lock when telemetry changes', async () => {
   const { card, calls } = await fixture();
   action(card, 'lock').click();
@@ -851,6 +870,7 @@ test('card colours come from family aliases, not private or raw status colours',
   assert.doesNotMatch(card, /--status-|--accent-color|--(success|warning|error)-color|#[0-9a-f]{3,8}\b/i);
   assert.match(card, /var\(--family-active\)/);
   assert.doesNotMatch(card, /border-(top|bottom):|\bdl\b|\.family-title-row/, 'groups, facts and the title row come from the library');
+  assert.doesNotMatch(card, /\.battery-value|\.caption|38px|\bh3\b|\.family-group/, 'main reading, section titles and messages come from the library');
   assert.doesNotMatch(card, /\.battery-(track|fill)|\.target-marker/, 'the bar comes from the shared levelMeter');
   assert.match(card, /outline: 3px solid var\(--primary-color\)/);
 });
@@ -913,6 +933,14 @@ test('charging readings are plain facts that open their entity', async () => {
   await settle(card);
   assert.deepEqual(seen, ['sensor.volvo_ex30_charging_type']);
   assert.deepEqual(calls, []);
+});
+test('grids of tiles in Details have the family\'s section title', async () => {
+  const { card } = await fixture();
+  await openDetails(card);
+  assert.deepEqual(
+    [...detailsDialog(card).querySelectorAll('h3.family-section-title')].map(text),
+    ['Doors & windows', 'Find your car'],
+  );
 });
 test('words above or under the opening tiles never repeat them', async () => {
   const state = states('ex30', { 'binary_sensor.volvo_ex30_door_front_left': entity('on') });
@@ -1065,8 +1093,9 @@ test('charging values retain their units and invalid battery or range values sta
   );
   assert.equal(text(root(card).querySelector('.range-value')), 'Unavailable');
   assert.doesNotMatch(text(root(card).querySelector('.range-figure')), /km/);
-  assert.equal(text(root(card).querySelector('.battery-value')), 'Unavailable');
-  assert.ok(root(card).querySelector('.battery-value').classList.contains('family-unavailable'));
+  const battery = root(card).querySelector('.battery-figure .family-main-value');
+  assert.equal(text(battery), 'Unavailable');
+  assert.ok(battery.classList.contains('family-unavailable'));
   assert.equal(
     root(card).querySelector('[role="meter"]').hasAttribute('aria-valuenow'),
     false,
