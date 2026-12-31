@@ -73,6 +73,11 @@ export class VolvoCarsCardEditor extends LitElement {
       outline: 2px solid var(--primary-color);
       outline-offset: 2px;
     }
+    input:not([type='checkbox']),
+    select {
+      width: 100%;
+      min-width: 0;
+    }
     h3 {
       font-size: 15px;
       margin: 20px 0 8px;

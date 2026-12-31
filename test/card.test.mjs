@@ -1275,3 +1275,20 @@ test('every tile and row of the card and its pages starts with its disc', async 
   discFirst(root(card).querySelector('.climate-dialog'), 2);
   assert.deepEqual(calls, []);
 });
+
+test('the visual editor is in the bundle and keeps what it does not show', async () => {
+  const editor = customElements.get('volvo-cars-card').getConfigElement();
+  assert.equal(typeof editor.setConfig, 'function', 'a known element, so Home Assistant can open it');
+  const config = { ...CONFIG, name: 'EX30', controller_entity: 'sensor.charger', grid_options: { columns: 12 } };
+  editor.hass = { states: states() };
+  editor.setConfig(config);
+  browser.document.body.append(editor);
+  await editor.updateComplete;
+  let sent;
+  editor.addEventListener('config-changed', (event) => (sent = event.detail.config));
+  const name = editor.shadowRoot.querySelector('[aria-label="Display name"]');
+  name.value = 'Family car';
+  name.dispatchEvent(new browser.Event('change'));
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), { ...config, name: 'Family car' });
+  editor.remove();
+});

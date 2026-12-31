@@ -10,6 +10,7 @@
 - The text of the unlock confirmation has the same size and place as in every other card.
 - The picture tile has the brighter face while the car charges, together with its glow.
 - Details: groups and tiles 8px apart instead of sections with lines between them. The four charging readings are plain facts with a chevron, no longer in the accent colour, and "Ac" is "AC". Doors and windows are tiles, three to a row; the line that repeated the open ones is gone, and only openings without a sensor are named in words. Flash, honk and climate are tiles, location and odometer rows with a disc, and Reading timestamps opens in a tile of its own.
+- **The visual editor opens.** It was missing from every earlier build, so Home Assistant showed only the code editor. Its lists no longer run past the right edge.
 - Needs `@bitosome/ha-card-ui` 2.0.0.
 
 ## 0.9.0 — 2026-12-30

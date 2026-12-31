@@ -1,3 +1,4 @@
+import './editor';
 import { chargingGlow } from './charging-glow';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
