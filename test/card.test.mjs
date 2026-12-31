@@ -121,7 +121,9 @@ const cardText = (card) => text(root(card).querySelector('ha-card'));
 const detailsDialog = (card) => root(card).querySelector('.details-dialog');
 const dialogText = (card) => text(detailsDialog(card));
 const action = (card, name) =>
-  name.startsWith("close-") ? root(card).querySelector("dialog .family-icon-button[title=Close]") : root(card).querySelector(`[data-action="${name}"]`);
+  name.startsWith("close-") ? root(card).querySelector("dialog .family-icon-button[title=Close]") : root(card).querySelector(`[data-action="${name}"], [data-nav="${name}"]`);
+// A pending control stays focusable, so it says aria-disabled instead of disabled.
+const blocked = (button) => button.disabled || button.getAttribute('aria-disabled') === 'true';
 const charge = (card) => root(card).querySelector('.charging-status');
 const progress = (card) => root(card).querySelector('.family-header .family-subtitle');
 const openings = (card) => root(card).querySelector('.openings');
@@ -134,7 +136,7 @@ async function update(card, patch) {
 }
 async function openDetails(card) {
   if (!detailsDialog(card)?.open) {
-    action(card, 'disclosure').click();
+    action(card, 'details').click();
     await settle(card);
   }
 }
@@ -198,7 +200,7 @@ for (const layout of ['banner', 'compact', 'full']) {
     const initialText = cardText(card);
     assert.equal(detailsDialog(card), null);
     assert.equal(
-      action(card, 'disclosure').getAttribute('aria-haspopup'),
+      action(card, 'details').getAttribute('aria-haspopup'),
       'dialog',
     );
     for (let index = 0; index < 2; index++) {
@@ -242,7 +244,7 @@ test('details closes on car changes and disconnect, including a pending open', a
   assert.equal(detailsDialog(card), null);
   assert.equal(root(card).querySelector('dialog .details'), null);
 
-  action(card, 'disclosure').click();
+  action(card, 'details').click();
   card.setConfig(CONFIG);
   await settle(card);
   assert.equal(
@@ -488,7 +490,7 @@ test('unlocking requires confirmation and cancellation sends nothing', async () 
   assert.equal(feedback(card), null);
   assert.ok(action(card, 'lock').querySelector('.family-pending-indicator'));
   assert.match(text(action(card, 'lock')), /Unlocking/);
-  assert.equal(action(card, 'lock').disabled, true);
+  assert.equal(blocked(action(card, 'lock')), true);
   assert.match(action(card, 'lock').getAttribute('aria-label'), /Locked\. Unlocking/);
   action(card, 'lock').click();
   await settle(card);
@@ -559,15 +561,19 @@ test('locking an unlocked car sends one command and waits for the requested stat
     'sensor.volvo_ex30_battery': entity('42'),
   });
   assert.equal(
-    action(card, 'lock').disabled,
+    blocked(action(card, 'lock')),
     true,
     'unchanged lock telemetry cannot acknowledge a command',
   );
   assert.equal(feedback(card), null);
+  assert.equal(text(action(card, 'lock')), 'Lock Locking…');
+  action(card, 'lock').click();
+  await settle(card);
+  assert.equal(calls.length, 1, 'a press while the command is on its way does nothing');
   assert.ok(action(card, 'lock').querySelector('.family-pending-indicator'));
   assert.match(action(card, 'lock').getAttribute('aria-label'), /Unlocked\. Locking/);
   await update(card, { 'lock.volvo_ex30_lock': entity('locked') });
-  assert.equal(action(card, 'lock').disabled, false);
+  assert.equal(blocked(action(card, 'lock')), false);
   assert.equal(feedback(card), null);
   assert.equal(action(card, 'lock').querySelector('.family-pending-indicator'), null);
   assert.equal(
@@ -580,17 +586,17 @@ test('unknown, unavailable, transitional and jammed locks never send commands', 
   for (const [state, icon, words] of [
     ['unknown', 'mdi:alert-circle-outline', /^Lock\s*Unavailable$/],
     ['unavailable', 'mdi:alert-circle-outline', /^Lock\s*Unavailable$/],
-    ['locking', undefined, /^Locking…$/],
-    ['unlocking', undefined, /^Unlocking…$/],
+    ['locking', undefined, /^Lock\s*Locking…$/],
+    ['unlocking', undefined, /^Lock\s*Unlocking…$/],
     ['jammed', 'mdi:lock-alert-outline', /^Lock\s*Needs attention$/],
   ]) {
     const { card, calls } = await fixture({
       state: states('ex30', { 'lock.volvo_ex30_lock': entity(state) }),
     });
-    assert.equal(action(card, 'lock').disabled, true, state);
+    assert.equal(blocked(action(card, 'lock')), true, state);
     assert.equal(action(card, 'lock').querySelector('.family-device-disc ha-icon')?.icon, icon, state);
     assert.equal(!!action(card, 'lock').querySelector('.family-pending-indicator'), !icon, state);
-    assert.equal(action(card, 'lock').getAttribute('aria-busy'), String(!icon), state);
+    assert.equal(action(card, 'lock').getAttribute('aria-busy') === 'true', !icon, state);
     assert.match(text(action(card, 'lock')).trim(), words, state);
     assert.equal(action(card, 'lock').classList.contains('on'), false, state);
     action(card, 'lock').click();
@@ -702,6 +708,28 @@ test('pending climate feedback follows the active modal without visible progress
   await settle(card);
   assert.equal(feedback(card), null);
   assert.match(text(root(card).querySelector('ha-card .family-visually-hidden')), /request sent/);
+});
+test('a remote button keeps the focus while its request is on its way and ignores a second press', async () => {
+  let resolve;
+  const { card, calls } = await fixture({ service: () => new Promise((done) => { resolve = done; }) });
+  await openDetails(card);
+  const flash = action(card, 'flash');
+  flash.focus();
+  flash.click();
+  await settle(card);
+  assert.equal(text(flash), 'Flash Sending…');
+  assert.equal(flash.disabled, false);
+  assert.equal(root(card).activeElement, flash);
+  flash.click();
+  assert.equal(action(card, 'honk').disabled, true, 'one command at a time');
+  assert.equal(action(card, 'lock').disabled, true);
+  action(card, 'honk').click();
+  await settle(card);
+  assert.equal(calls.length, 1);
+  resolve();
+  await settle(card);
+  assert.equal(root(card).activeElement, flash);
+  assert.equal(text(flash), 'Flash');
 });
 test('quick actions are explicit and unavailable actions are omitted', async () => {
   const { card, calls } = await fixture({
@@ -821,11 +849,12 @@ test('card colours come from family aliases, not private or raw status colours',
   const card = styles.map((style) => style.cssText).find((css) => css.includes('.battery-meter'));
   assert.ok(card);
   assert.doesNotMatch(card, /--status-|--accent-color|--(success|warning|error)-color|#[0-9a-f]{3,8}\b/i);
-  assert.match(card, /var\(--family-(active|muted)\)/);
+  assert.match(card, /var\(--family-active\)/);
+  assert.doesNotMatch(card, /border-(top|bottom):|\bdl\b|\.family-title-row/, 'groups, facts and the title row come from the library');
   assert.doesNotMatch(card, /\.battery-(track|fill)|\.target-marker/, 'the bar comes from the shared levelMeter');
   assert.match(card, /outline: 3px solid var\(--primary-color\)/);
 });
-test('reading timestamps follow the HA profile clock and diagnostics are quiet actions', async () => {
+test('reading timestamps follow the HA profile clock in a disclosure with its own face', async () => {
   const state = states();
   state['sensor.volvo_ex30_battery'] = {
     ...entity('41', { unit_of_measurement: '%' }),
@@ -839,7 +868,10 @@ test('reading timestamps follow the HA profile clock and diagnostics are quiet a
   };
   await settle(card);
   await openDetails(card);
-  const timestamps = detailsDialog(card).querySelector('.update-details button');
+  const disclosure = detailsDialog(card).querySelector('.family-disclosure.update-details');
+  assert.ok(disclosure.classList.contains('family-surface'));
+  assert.equal(disclosure.parentElement.className, 'details', 'nothing is wrapped around it');
+  const timestamps = disclosure.querySelector('button');
   assert.equal(timestamps.getAttribute('aria-expanded'), 'false');
   assert.equal(detailsDialog(card).querySelector('.update-details time'), null);
   timestamps.click();
@@ -849,9 +881,50 @@ test('reading timestamps follow the HA profile clock and diagnostics are quiet a
   assert.equal(times.length, 1);
   assert.match(text(times[0]), /2:05\s?pm/i);
   assert.ok(detailsDialog(card).querySelector('.update-details .family-unavailable'));
-  const diagnostic = detailsDialog(card).querySelector('.detail-section dd button');
-  assert.ok(diagnostic.classList.contains('family-action'));
-  assert.ok(diagnostic.classList.contains('quiet'));
+});
+test('charging readings are plain facts that open their entity', async () => {
+  const { card, calls } = await fixture({
+    state: states('ex30', {
+      'sensor.volvo_ex30_charging_connection_status': entity('connected'),
+      'sensor.volvo_ex30_charging_type': entity('ac'),
+      'sensor.volvo_ex30_charging_power_status': entity('unavailable'),
+    }),
+  });
+  await openDetails(card);
+  const group = detailsDialog(card).querySelector('.charging-details');
+  assert.ok(group.matches('.family-surface.family-group'));
+  assert.equal(text(group.querySelector('.family-hint')), 'The cable is connected; charging has not started.');
+  const facts = [...group.querySelectorAll('.family-facts > button.family-fact')];
+  assert.deepEqual(facts.map((fact) => [...fact.children].slice(0, 2).map(text)), [
+    ['Plug connection', 'Connected'],
+    ['Charging state', 'Idle'],
+    ['Power signal', 'Unavailable'],
+    ['Charging type', 'AC'],
+  ]);
+  assert.equal(group.querySelector('.family-action'), null, 'a reading is not coloured as an action');
+  assert.deepEqual(
+    facts.map((fact) => fact.querySelector('.family-fact-value').classList.contains('family-unavailable')),
+    [false, false, true, false],
+  );
+  const seen = [];
+  card.addEventListener('hass-more-info', (event) => seen.push(event.detail.entityId));
+  assert.equal(facts[3].getAttribute('aria-haspopup'), 'dialog');
+  facts[3].click();
+  await settle(card);
+  assert.deepEqual(seen, ['sensor.volvo_ex30_charging_type']);
+  assert.deepEqual(calls, []);
+});
+test('words above or under the opening tiles never repeat them', async () => {
+  const state = states('ex30', { 'binary_sensor.volvo_ex30_door_front_left': entity('on') });
+  const { card } = await fixture({ state });
+  await openDetails(card);
+  const section = () => detailsDialog(card).querySelector('.opening-grid').parentElement;
+  assert.equal(section().querySelector('p'), null);
+  assert.equal(text(section()).match(/Front left door/g).length, 1);
+  const { 'binary_sensor.volvo_ex30_sunroof': gone, ...rest } = state;
+  card.hass = { ...card.hass, states: rest };
+  await settle(card);
+  assert.equal(text(section().querySelector('.family-hint')), 'Not monitored: sunroof.');
 });
 test('location opens the existing tracker and is omitted when it is missing', async () => {
   const { card, calls } = await fixture();
@@ -1020,7 +1093,7 @@ test('unlock confirmation uses the shared X without issuing a command and return
 
 test('details backdrop dismisses only a gesture that starts and ends outside', async () => {
   const { card, calls } = await fixture();
-  const opener = action(card, 'disclosure');
+  const opener = action(card, 'details');
   opener.click();
   await settle(card);
   const dialog = detailsDialog(card);
@@ -1045,13 +1118,13 @@ test('details backdrop dismisses only a gesture that starts and ends outside', a
 
 test('modal and direct-action launchers expose their actual interaction type',async()=>{
   const {card,calls}=await fixture();
-  for(const selector of ['[data-action="disclosure"]','[data-action="climate"]','[data-action="identity"]','.charging-status','[data-action="lock"]']){
+  for(const selector of ['[data-nav="details"]','[data-nav="climate"]','[data-action="identity"]','.charging-status','[data-action="lock"]']){
     const button=card.shadowRoot.querySelector(selector);
     assert.equal(button.getAttribute('aria-haspopup'),'dialog');
     assert.equal(button.hasAttribute('aria-expanded'),false);
   }
   card.hass={...card.hass,states:{...card.hass.states,'lock.volvo_ex30_lock':entity('unlocked')}};await settle(card);
-  assert.equal(card.shadowRoot.querySelector('[data-action="lock"]').getAttribute('aria-haspopup'),'false');
+  assert.equal(card.shadowRoot.querySelector('[data-action="lock"]').hasAttribute('aria-haspopup'),false,'locking acts at once');
   assert.equal(calls.length,0);
 });
 
@@ -1097,8 +1170,8 @@ test('repeated mobile controls announce the car, current lock state and pending 
   const { card, calls } = await fixture();
   assert.equal(action(card, 'lock').getAttribute('aria-label'), 'Volvo EX30: Locked. Unlock');
   assert.equal(action(card, 'climate').getAttribute('aria-label'), 'Climate · Volvo EX30');
-  assert.equal(action(card, 'disclosure').getAttribute('aria-label'), 'Details · Volvo EX30');
-  assert.equal(action(card, 'lock').getAttribute('aria-busy'), 'false');
+  assert.equal(action(card, 'details').getAttribute('aria-label'), 'Details · Volvo EX30');
+  assert.equal(action(card, 'lock').getAttribute('aria-busy'), null);
   action(card, 'lock').click(); await settle(card);
   assert.equal(calls.length, 0, 'opening a confirmation never unlocks the car');
   action(card, 'confirm-unlock').click(); await settle(card);
@@ -1106,7 +1179,7 @@ test('repeated mobile controls announce the car, current lock state and pending 
   assert.equal(action(card, 'lock').getAttribute('aria-busy'), 'true');
   assert.match(action(card, 'lock').getAttribute('aria-label'), /Locked\. Unlocking/);
   await update(card, { 'lock.volvo_ex30_lock': entity('unlocked') });
-  assert.equal(action(card, 'lock').getAttribute('aria-busy'), 'false');
+  assert.equal(action(card, 'lock').getAttribute('aria-busy'), null);
   assert.equal(action(card, 'lock').getAttribute('aria-label'), 'Volvo EX30: Unlocked. Lock');
 });
 
@@ -1122,15 +1195,19 @@ test('the header names the car and its charging state, and lights its disc only 
         'sensor.volvo_ex30_charging_connection_status': entity('connected'),
       }) });
       const header = root(card).querySelector('.family-header');
-      assert.equal(header.closest('.vehicle, .tile-wrap'), null, 'it stands on the card, not in the picture tile');
+      assert.equal(header.closest('.vehicle, .family-tile-wrap'), null, 'it stands on the card, not in the picture tile');
       assert.equal(root(card).querySelector('.vehicle .family-chip'), null);
       assert.equal(text(header), 'Volvo EX30 Connected · not charging');
       const disc = header.firstElementChild;
       assert.equal(disc.querySelector('ha-icon').icon, 'mdi:car-electric');
       assert.equal(disc.classList.contains('on'), false);
+      const hero = root(card).querySelector('.vehicle');
+      assert.ok(hero.classList.contains('family-surface'));
+      assert.equal(hero.classList.contains('on'), false, 'connected is not at work');
       assert.equal(header.getAttribute('style') ?? '', '');
       await update(card, { 'sensor.volvo_ex30_charging_status': entity('charging') });
       assert.ok(disc.classList.contains('on'));
+      assert.ok(hero.classList.contains('on'), 'the lit face goes with the glow');
       if (fill) assert.match(header.getAttribute('style'), fill, 'the disc has the colour of the glow');
       else assert.equal(header.getAttribute('style') ?? '', '');
       card.remove();
@@ -1160,8 +1237,8 @@ test('every tile and row of the card and its pages starts with its disc', async 
   const door = detailsDialog(card).querySelector('.opening-item');
   assert.match(text(door), /^Front left door\s*Open$/);
   assert.equal(door.querySelector('.family-device-disc').dataset.tone, 'warning');
-  const rows = [...detailsDialog(card).querySelectorAll('.rows > button')];
-  assert.deepEqual(rows.map((row) => row.firstElementChild.className), ['family-row-disc', 'family-row-disc']);
+  const rows = [...detailsDialog(card).querySelectorAll('.details > .family-row, .details > .family-disclosure > .family-row')];
+  assert.deepEqual(rows.map((row) => row.firstElementChild.className), Array(3).fill('family-row-disc'));
   action(card, 'close-details').click();
   await settle(card);
   action(card, 'climate').click();
