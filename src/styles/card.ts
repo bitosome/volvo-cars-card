@@ -20,19 +20,9 @@ export const cardStyles = css`
   }
   .root {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--tile-gap);
     isolation: isolate;
-  }
-  .tile-wrap {
-    position: relative;
-    min-width: 0;
-  }
-  .surface {
-    position: relative;
-    z-index: 1;
-    border-radius: var(--tile-border-radius);
-    background: var(--tile-face);
-    box-shadow: var(--tile-shadow-default);
   }
   button {
     font: inherit;
@@ -57,7 +47,7 @@ export const cardStyles = css`
     flex: 0 0 22px;
   }
   .vehicle {
-    padding: 12px 16px;
+    padding: 12px;
     overflow: hidden;
   }
   h2,
@@ -69,16 +59,8 @@ export const cardStyles = css`
     position: relative;
     z-index: 1;
   }
-  .family-title-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 8px;
-    min-width: 0;
-  }
   .vehicle-image {
     height: var(--image-height, 140px);
-    margin: 0 -4px;
     display: grid;
     place-items: center;
     container-type: size;
@@ -133,21 +115,21 @@ export const cardStyles = css`
     font-size: 18px;
     margin-left: 3px;
     font-weight: 500;
-    color: var(--family-muted);
+    color: var(--secondary-text-color);
     letter-spacing: -0.02em;
   }
   /* Missing readings say Unavailable without a unit, at a calm label size. */
   .battery-value.family-unavailable,
   .range-value.family-unavailable {
     font-size: 18px;
-    font-weight: 600;
+    font-weight: 400;
     line-height: 1.4;
     letter-spacing: normal;
   }
   .caption {
     font-size: 12px;
     line-height: 1.4;
-    color: var(--family-muted);
+    color: var(--secondary-text-color);
   }
   .range-figure {
     display: grid;
@@ -161,7 +143,7 @@ export const cardStyles = css`
   }
   .range-figure small {
     font-size: 13px;
-    color: var(--family-muted);
+    color: var(--secondary-text-color);
     font-weight: 500;
   }
   /* The bar itself is the shared levelMeter(); the card only places it. */
@@ -183,115 +165,37 @@ export const cardStyles = css`
   .family-chip.charging-status.active {
     background: color-mix(in srgb, var(--family-brand-fill, var(--family-active)) 16%, transparent);
   }
-  /* Lock, climate and details are Space Hub device tiles under the car, not pills inside it. */
-  /* A lock that is jammed or without a state says so with its own disc; dimming it as well would hide that. */
-  .family-device-face:disabled:has(.family-device-disc:is(.unavailable, [data-tone])) {
+  /* A jammed lock cannot be pressed, but it must be seen and read. */
+  .controls
+    .family-device-face:disabled:not([aria-busy='true'])
+    > .family-device-tile:has(.family-device-disc[data-tone]) {
     opacity: 1;
   }
-  /* Just above the shared narrow layout a 36px disc leaves "Unlocking…" too little room. */
-  @container family-device-tile (min-width: 105px) and (max-width: 142px) {
-    .controls .family-device-disc {
-      --disc: 28px;
-    }
-  }
-  /* "Unlocking…" needs more than a third of a 320px phone. */
-  @container vehicle-card (max-width: 330px) {
-    .controls:has([data-action='climate']) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .controls:has([data-action='climate']) > * {
-      grid-column: auto;
-    }
-    .controls:has([data-action='climate']) > .lock-tile {
-      grid-column: 1 / -1;
-    }
-  }
-  .details {
-    margin-top: 16px;
-    border-top: 1px solid
-      color-mix(in srgb, var(--primary-text-color) 8%, transparent);
-  }
-  .detail-section {
-    padding: 16px 0;
-    border-bottom: 1px solid
-      color-mix(in srgb, var(--primary-text-color) 7%, transparent);
-  }
-  .details h3 {
-    font-size: 15px;
-    font-weight: 600;
-    margin-bottom: 9px;
-  }
-  .details p,
-  dialog p {
-    font-size: 13px;
-    color: var(--family-muted);
-    line-height: 1.5;
-  }
-  dl {
-    margin: 8px 0 0;
-    font-size: 13px;
-    line-height: 1.5;
-  }
-  dl > div {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: center;
-    gap: 12px;
-    min-height: 44px;
-  }
-  dt {
-    overflow-wrap: anywhere;
-    color: var(--family-muted);
-  }
-  dd {
-    margin: 0;
-    text-align: right;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .family-action.diagnostic {
-    max-width: 100%;
-    overflow-wrap: anywhere;
-    text-align: right;
-  }
-  .opening-grid,
-  .detail-section > .family-tile-grid,
-  .climate-dialog p + .family-tile-grid {
-    margin-top: 12px;
-  }
-  .rows {
+  /* A dialog page: groups, tile grids and rows, one under another. */
+  .dialog-page,
+  .details,
+  .tile-section {
     display: grid;
     gap: var(--tile-gap);
-    padding-top: 16px;
+    min-width: 0;
   }
-  .rows .family-row-trailing {
-    flex: none;
-  }
-  /* In line with the rows above it. */
-  .update-details {
-    margin-top: 4px;
+  /* The heading of a grid of tiles, in line with the heading inside a group. */
+  .tile-section > h3 {
+    margin-top: 8px;
     padding-inline: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
   }
-  .update-details .family-disclosure-toggle {
-    gap: 12px;
-    padding: 0;
+  .family-group > p:not(.family-hint) {
+    font-size: 13px;
+    line-height: 1.5;
   }
-  .update-details time {
-    font-variant-numeric: tabular-nums;
+  .family-disclosure-content > .family-hint {
+    padding-inline: 0;
   }
   .details-content {
     container: vehicle-details / inline-size;
-    padding-top: 0;
-  }
-  .family-dialog-body > p:first-child {
-    margin-top: 0;
-  }
-  .family-dialog-body > p:last-child {
-    margin-bottom: 0;
-  }
-  .details-dialog .details {
-    margin-top: 0;
-    border-top: 0;
   }
   .empty {
     padding: 8px 12px;
@@ -318,9 +222,6 @@ export const cardStyles = css`
     font-size: 18px;
   }
   @container vehicle-card (max-width:360px) {
-    .vehicle {
-      padding: 12px;
-    }
     .vehicle-image {
       max-height: 130px;
     }
@@ -329,19 +230,6 @@ export const cardStyles = css`
   @container vehicle-details (max-width:280px) {
     .family-tile-grid.opening-grid > * {
       grid-column: span 3;
-    }
-  }
-  @container vehicle-details (max-width:340px) {
-    dl > div {
-      gap: 8px;
-    }
-    .update-details dl > div {
-      grid-template-columns: 1fr;
-      gap: 0;
-      padding-block: 6px;
-    }
-    .update-details dd {
-      text-align: left;
     }
   }
   @media (hover: hover) {

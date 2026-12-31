@@ -3,7 +3,9 @@ import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { designTokens } from './shared/design-tokens';
 import {
+  actionTile,
   deviceTile,
+  navigationTile,
   familyStyles,
   tileStyles,
   headerStyles,
@@ -13,6 +15,7 @@ import {
   componentStyles,
   controlStyles,
   disclosure,
+  factRow,
   navigationRow,
   notice,
   asyncState,
@@ -25,7 +28,7 @@ import {
   showEntityMoreInfo,
   UI_ICONS,
 } from './shared/card-primitives';
-import { buildGlow, glowStyles, tileGlow } from './shared/glow';
+import { glowStyles, tileGlow } from './shared/glow';
 import { cardStyles } from './styles/card';
 import {
   available,
@@ -45,7 +48,7 @@ import {
   type ChargingState,
   type OpeningsState,
 } from './vehicle-state';
-import { VehicleCommands } from './commands';
+import { requiresLockCode, VehicleCommands } from './commands';
 import { getImageFrame, type ImageFrame } from './image-framing';
 
 const icon = (name: string) =>
@@ -160,12 +163,7 @@ export class VolvoCarsCard extends LitElement {
     if (source !== hassUrl(this.hass, this.car?.image ?? '')) return;
     this.imageFailed = true;
   }
-  private closeDialog(_selector: string) { this.flow.close(); }
   private disposeDialogs() { this.flow.forceClose(false); }
-  private openDialog(selector: string, opener?: HTMLElement) {
-    const route = selector.replace('.', '').replace('-dialog', '') as 'details' | 'climate' | 'unlock';
-    this.flow.open(route, opener);
-  }
   private canService(domain: string, service: string) {
     return (
       !!this.hass &&
@@ -179,19 +177,19 @@ export class VolvoCarsCard extends LitElement {
     if (this.busy) return;
     const entity = this.entity(car.entities.lock);
     if (!entity || !['locked', 'unlocked'].includes(entity.state)) return;
-    if (entity.attributes.code_format || entity.attributes.code_required) {
+    if (requiresLockCode(entity)) {
       this.moreInfo(car.entities.lock);
       return;
     }
     if (entity.state === 'locked') {
       this.unlockEntity = car.entities.lock;
-      await this.openDialog('.unlock-dialog', opener);
+      this.flow.open('unlock', opener);
     } else await this.commands.lock(car.entities.lock, 'locked');
   }
   private async confirmUnlock() {
     const id = this.unlockEntity;
     this.unlockEntity = undefined;
-    this.closeDialog('.unlock-dialog');
+    this.flow.close();
     // Confirmation belongs to this car and this action; never invert it after a state change.
     if (
       id &&
@@ -231,6 +229,54 @@ export class VolvoCarsCard extends LitElement {
               ? 'Lock needs attention'
               : 'Lock unavailable';
   }
+  /**
+   * The lock as a tile: what a press does, or the lock and its state where it cannot be pressed.
+   * The icon shows the reported state. An unlocked car stands out as an unlocked lock in Space Hub.
+   */
+  private lockTile(car: ResolvedCar) {
+    const lock = this.entity(car.entities.lock);
+    const state = lock?.state ?? '';
+    const command = this.commands.pending;
+    const commanded = command?.entity === car.entities.lock;
+    const unlocked = state === 'unlocked';
+    const pressable = unlocked || state === 'locked';
+    // Busy from the command until the car reports the result.
+    const pending = commanded || state === 'locking' || state === 'unlocking';
+    const progress = commanded
+      ? command!.target === 'unlocked' ? 'Unlocking…' : 'Locking…'
+      : this.statusLock(car);
+    const doing = pending ? progress : unlocked ? 'Lock' : 'Unlock';
+    const spoken = pressable ? `${this.statusLock(car)}. ${doing}` : this.statusLock(car);
+    const jammed = state === 'jammed';
+    const tile = {
+      icon: unlocked ? 'mdi:lock-open-variant-outline' : state === 'locked' ? 'mdi:lock' : 'mdi:lock-alert-outline',
+      title: pressable ? `${this.statusLock(car)} — ${doing}` : this.statusLock(car),
+      ariaLabel: `${car.name}: ${spoken}`,
+    };
+    // An action tile cannot be tinted at rest, and this warning must be seen.
+    if (jammed)
+      return html`<button
+        type="button"
+        class="family-device-face"
+        data-action="lock"
+        title=${tile.title}
+        aria-label=${tile.ariaLabel}
+        disabled
+      >${deviceTile({ name: 'Lock', state: 'Needs attention', icon: tile.icon, status: 'warning' })}</button>`;
+    return actionTile({
+      ...tile,
+      id: 'lock',
+      label: pressable && !pending ? doing : 'Lock',
+      on: unlocked,
+      tone: 'alert',
+      pending,
+      pendingLabel: progress,
+      unavailable: !pressable && !pending,
+      disabled: this.busy || !this.canService('lock', unlocked ? 'lock' : 'unlock'),
+      hasPopup: unlocked && !requiresLockCode(lock) ? undefined : 'dialog',
+      onClick: (event) => this.lockAction(car, event.currentTarget as HTMLElement),
+    });
+  }
   /** The car's remote buttons that can be pressed now, as tiles. */
   private actionTiles(car: ResolvedCar, climate = false) {
     const list = car.actions.filter(
@@ -241,21 +287,24 @@ export class VolvoCarsCard extends LitElement {
     if (!list.length) return nothing;
     return html`<div class="family-tile-grid">${list.map((a) => {
       const pending = this.commands.pending?.entity === a.entity;
-      return html`<button
-        type="button"
-        class="family-device-face"
-        data-action=${a.key}
-        aria-busy=${pending ? 'true' : 'false'}
-        aria-label=${`${a.label} · ${car.name}${pending ? ': Sending request' : ''}`}
-        ?disabled=${this.busy || !this.canService('button', 'press')}
-        @click=${() => this.commands.press(a.entity, a.label)}
-      >${deviceTile({ name: pending ? 'Sending…' : a.label, icon: a.icon, pending })}</button>`;
+      return actionTile({
+        id: a.key,
+        label: a.label,
+        icon: a.icon,
+        pending,
+        pendingLabel: 'Sending…',
+        disabled: this.busy || !this.canService('button', 'press'),
+        ariaLabel: `${a.label} · ${car.name}${pending ? ': Sending request' : ''}`,
+        onClick: () => this.commands.press(a.entity, a.label),
+      });
     })}</div>`;
   }
   private details(car: ResolvedCar) {
     const charge = deriveCharging(this.hass!, car),
       openings = deriveOpenings(this.hass!, car);
     const findActions = this.actionTiles(car);
+    const monitored = car.openings.filter((o) => this.entity(o.entity));
+    const unmonitored = car.openings.filter((o) => !this.entity(o.entity));
     const odometer = this.entity(car.entities.odometer);
     const rows = [
       car.imageEntity && available(this.entity(car.imageEntity))
@@ -298,105 +347,106 @@ export class VolvoCarsCard extends LitElement {
     >
       ${
         car.show.includes('charging')
-          ? html`<div class="detail-section">
-              <h3>Charging details</h3>
-              <p>${charge.detail}</p>
-              <dl>
-                ${charge.diagnostics.map(
-                  (d) =>
-                    html`<div>
-                      <dt>${d.label}</dt>
-                      <dd>
-                        <button
-                          class="family-action quiet diagnostic"
-                          aria-haspopup="dialog"
-                          @click=${() => this.moreInfo(d.entity)}
-                        >
-                          ${d.value}
-                        </button>
-                      </dd>
-                    </div>`,
+          ? html`<section class="family-surface family-group charging-details">
+              <h3>Charging</h3>
+              <p class="family-hint">${charge.detail}</p>
+              <div class="family-facts">
+                ${charge.diagnostics.map((d) =>
+                  factRow({
+                    label: d.label,
+                    value: d.value,
+                    missing: d.value === UNAVAILABLE_TEXT,
+                    hasPopup: 'dialog',
+                    onClick: () => this.moreInfo(d.entity),
+                  }),
                 )}
-              </dl>
-            </div>`
+              </div>
+            </section>`
           : nothing
       }
       ${
         car.show.includes('openings')
-          ? html`<div class="detail-section">
+          ? html`<section class="tile-section">
               <h3>Doors & windows</h3>
-              <p>${openings.detail}</p>
-              <div class="family-tile-grid opening-grid">
-                ${car.openings
-                  .filter((o) => this.entity(o.entity))
-                  .map((o) => {
-                    const state = this.entity(o.entity)?.state;
-                    const expected =
-                      o.key === 'tank_lid' && charge.connection === 'connected';
-                    const label = expected
-                      ? 'Cable connected'
-                      : state === 'on'
-                        ? 'Open'
-                        : state === 'off'
-                          ? 'Closed'
-                          : undefined;
-                    return html`<button
-                      type="button"
-                      class="family-device-face opening-item"
-                      aria-haspopup="dialog"
-                      @click=${() => this.moreInfo(o.entity)}
-                    >
-                      ${deviceTile({
-                        name: o.label,
-                        icon: o.icon,
-                        state: label,
-                        status: !expected && state === 'on' ? 'warning' : undefined,
-                        unavailable: !label,
+              ${
+                monitored.length
+                  ? html`<div class="family-tile-grid opening-grid">
+                      ${monitored.map((o) => {
+                        const state = this.entity(o.entity)?.state;
+                        const expected =
+                          o.key === 'tank_lid' && charge.connection === 'connected';
+                        const label = expected
+                          ? 'Connected'
+                          : state === 'on'
+                            ? 'Open'
+                            : state === 'off'
+                              ? 'Closed'
+                              : undefined;
+                        return html`<button
+                          type="button"
+                          class="family-device-face opening-item"
+                          aria-haspopup="dialog"
+                          @click=${() => this.moreInfo(o.entity)}
+                        >
+                          ${deviceTile({
+                            name: o.label,
+                            icon: o.icon,
+                            state: label,
+                            status: !expected && state === 'on' ? 'warning' : undefined,
+                            unavailable: !label,
+                          })}
+                        </button>`;
                       })}
-                    </button>`;
-                  })}
-              </div>
-            </div>`
+                    </div>`
+                  : nothing
+              }
+              ${
+                // The tiles say what is open or unavailable; only what has no tile needs words.
+                unmonitored.length
+                  ? html`<p class="family-hint">
+                      ${
+                        monitored.length
+                          ? `Not monitored: ${unmonitored.map((o) => o.label.toLowerCase()).join(', ')}.`
+                          : openings.detail
+                      }
+                    </p>`
+                  : nothing
+              }
+            </section>`
           : nothing
       }
       ${
         car.show.includes('actions') && findActions !== nothing
-          ? html`<div class="detail-section">
+          ? html`<section class="tile-section">
               <h3>Find your car</h3>
               ${findActions}
-            </div>`
+            </section>`
           : nothing
       }
-      ${rows.length ? html`<div class="rows">${rows}</div>` : nothing}
-      <div class="update-details">
-        ${disclosure({
-          label: 'Reading timestamps',
-          icon: UI_ICONS.history,
-          expanded: this.timestampsOpen,
-          onToggle: () => (this.timestampsOpen = !this.timestampsOpen),
-          content: html`<p>
-              When these readings last changed in Home Assistant. Unchanged readings
-              keep their timestamp; this is not a live connection check.
-            </p>
-            <dl>
-              ${updates.map(
-                (u) =>
-                  html`<div>
-                    <dt>${u.label}</dt>
-                    <dd>
-                      ${
-                        u.at && Number.isFinite(Date.parse(u.at))
-                          ? html`<time datetime=${u.at}
-                              >${formatHassDateTime(this.hass, u.at)}</time
-                            >`
-                          : html`<span class="family-unavailable">${UNAVAILABLE_TEXT}</span>`
-                      }
-                    </dd>
-                  </div>`,
-              )}
-            </dl>`,
-        })}
-      </div>
+      ${rows}
+      ${disclosure({
+        label: 'Reading timestamps',
+        icon: UI_ICONS.history,
+        className: 'update-details',
+        expanded: this.timestampsOpen,
+        onToggle: () => (this.timestampsOpen = !this.timestampsOpen),
+        content: html`<div class="family-facts">
+            ${updates.map((u) => {
+              const known = !!u.at && Number.isFinite(Date.parse(u.at));
+              return factRow({
+                label: u.label,
+                value: known
+                  ? html`<time datetime=${u.at!}>${formatHassDateTime(this.hass, u.at!)}</time>`
+                  : UNAVAILABLE_TEXT,
+                missing: !known,
+              });
+            })}
+          </div>
+          <p class="family-hint">
+            When these readings last changed in Home Assistant. Unchanged readings
+            keep their timestamp; this is not a live connection check.
+          </p>`,
+      })}
     </section>`;
   }
   private header(car: ResolvedCar, charge: ChargingState, fill?: string) {
@@ -483,41 +533,6 @@ export class VolvoCarsCard extends LitElement {
       target = percent(percentValue(this.entity(car.entities.charging_target)));
     const range = this.entity(car.entities.range),
       rangeValue = numberValue(range);
-    const lock = this.entity(car.entities.lock),
-      knownLock = lock && ['locked', 'unlocked'].includes(lock.state);
-    const locking = lock?.state === 'unlocked';
-    const lockIcon =
-      lock?.state === 'locked'
-        ? 'mdi:lock'
-        : lock?.state === 'unlocked'
-          ? 'mdi:lock-open-variant-outline'
-          : 'mdi:lock-alert-outline';
-    const command = this.commands.pending;
-    const lockLabel =
-      command?.entity === car.entities.lock
-        ? command.target === 'unlocked'
-          ? 'Unlocking…'
-          : 'Locking…'
-        : !knownLock
-          ? this.statusLock(car)
-          : locking
-            ? 'Lock'
-            : 'Unlock';
-    // Busy from the command until the car reports the result.
-    const lockBusy =
-      command?.entity === car.entities.lock || ['locking', 'unlocking'].includes(lock?.state ?? '');
-    const lockMissing =
-      !lock || !['locked', 'unlocked', 'locking', 'unlocking', 'jammed'].includes(lock.state);
-    const jammed = lock?.state === 'jammed';
-    // An unlocked car stands out as an unlocked lock does in Space Hub.
-    const lockGlow = buildGlow(
-      {
-        weak: 'color-mix(in srgb, var(--switch-lock-unlocked-color, #e53935) 16%, transparent)',
-        strong: 'color-mix(in srgb, var(--switch-lock-unlocked-color, #e53935) 30%, transparent)',
-      },
-      'static',
-      locking,
-    );
     const image = hassUrl(this.hass, car.image ?? '');
     const frame =
       this.imageFrame?.source === image ? this.imageFrame : undefined;
@@ -532,10 +547,10 @@ export class VolvoCarsCard extends LitElement {
         <ha-card
           ><div class="root">
             ${this.header(car, charge, glow.fill)}
-            <div class="tile-wrap">
-              <div class="glow-under" style=${glow.style}>${glow.overlay}</div>
+            <div class="family-tile-wrap">
+              ${tileGlow(glow)}
               <section
-                class="surface vehicle ${car.layout}"
+                class="family-surface vehicle ${car.layout}${charge.active ? ' on' : ''}"
                 aria-label=${`${car.name} status`}
               >
                 ${
@@ -609,58 +624,26 @@ export class VolvoCarsCard extends LitElement {
             ${this.feedback(true)}
             ${this.liveFeedback()}
             ${this.openings(openings)}
-            <div class="controls family-tile-grid">
-              <div class="family-tile-wrap lock-tile">${tileGlow(lockGlow)}<button
-                class=${`family-device-face${locking ? ' on' : ''}`}
-                data-action="lock"
-                aria-haspopup=${locking && !lock?.attributes.code_format && !lock?.attributes.code_required ? 'false' : 'dialog'}
-                title=${`${this.statusLock(car)} — ${lockLabel}`}
-                aria-label=${`${car.name}: ${this.statusLock(car)}. ${lockLabel}`}
-                aria-busy=${lockBusy ? "true" : "false"}
-                ?disabled=${
-                  !knownLock ||
-                  this.busy ||
-                  !this.canService('lock', locking ? 'lock' : 'unlock')
-                }
-                @click=${(event: Event) => this.lockAction(car, event.currentTarget as HTMLElement)}
-              >
-                ${deviceTile({
-                  name: lockMissing || jammed ? 'Lock' : lockLabel,
-                  state: jammed ? 'Needs attention' : undefined,
-                  status: jammed ? 'warning' : undefined,
-                  icon: lockIcon,
-                  on: locking,
-                  tone: 'alert',
-                  pending: lockBusy,
-                  unavailable: lockMissing,
-                })}</button></div
-              >${
+            <div class="controls family-tile-grid" role="group" aria-label=${`${car.name} controls`}>
+              ${this.lockTile(car)}
+              ${
                 climate
-                  ? html`<button
-                      class="family-device-face"
-                      data-action="climate"
-                      aria-label=${`Climate · ${car.name}`}
-                      aria-haspopup="dialog"
-                      @click=${(event: Event) => this.openDialog('.climate-dialog', event.currentTarget as HTMLElement)}
-                    >
-                      ${deviceTile({ name: 'Climate', icon: 'mdi:fan' })}
-                    </button>`
+                  ? navigationTile({
+                      id: 'climate',
+                      label: 'Climate',
+                      icon: 'mdi:fan',
+                      ariaLabel: `Climate · ${car.name}`,
+                      onClick: (event) => this.flow.open('climate', event.currentTarget as HTMLElement),
+                    })
                   : nothing
-              }<button
-                class="family-device-face"
-                data-action="disclosure"
-                aria-label=${`Details · ${car.name}`}
-                aria-haspopup="dialog"
-                aria-controls="car-details-dialog"
-                @click=${(event: Event) => {
-                  this.openDialog(
-                    '.details-dialog',
-                    event.currentTarget as HTMLElement,
-                  );
-                }}
-              >
-                ${deviceTile({ name: 'Details', icon: UI_ICONS.details })}
-              </button>
+              }
+              ${navigationTile({
+                id: 'details',
+                label: 'Details',
+                icon: UI_ICONS.details,
+                ariaLabel: `Details · ${car.name}`,
+                onClick: (event) => this.flow.open('details', event.currentTarget as HTMLElement),
+              })}
             </div>
           </div></ha-card
         >
@@ -671,15 +654,21 @@ export class VolvoCarsCard extends LitElement {
         id: this.flow.current === 'details' ? 'car-details-dialog' : undefined,
         long: this.flow.current === 'details',
         bodyClass: this.flow.current === 'details' ? 'details-content' : undefined,
-        content: html`${this.liveFeedback(true)}${this.flow.current === 'details' ? html`${this.feedback()}${this.details(car)}`
-          : this.flow.current === 'climate' ? html`<p>Precondition the cabin before you leave.</p>${this.actionTiles(car, true)}${this.feedback()}`
-          : html`<p>This unlocks the car remotely.</p>`}`,
+        content: html`${this.liveFeedback(true)}<div class="dialog-page">${
+          this.flow.current === 'details'
+            ? html`${this.feedback()}${this.details(car)}`
+            : this.flow.current === 'climate'
+              ? html`${this.actionTiles(car, true)}
+                  <p class="family-hint">Precondition the cabin before you leave.</p>
+                  ${this.feedback()}`
+              : html`<section class="family-surface family-group"><p>This unlocks the car remotely.</p></section>`
+        }</div>`,
         footerLayout: 'equal',
         footer: this.flow.current === 'unlock' ? html`
-          <button class="family-action secondary" data-action="cancel-unlock" data-family-initial-focus @click=${() => this.flow.close()}>Cancel</button>
+          <button class="family-action" data-action="cancel-unlock" data-family-initial-focus @click=${() => this.flow.close()}>Cancel</button>
           <button class="family-action primary" data-action="confirm-unlock"
-            ?disabled=${this.busy || this.unlockEntity !== car.entities.lock || lock?.state !== 'locked'}
-            @click=${() => this.confirmUnlock()}>${icon(lockIcon)}Unlock</button>` : undefined,
+            ?disabled=${this.busy || this.unlockEntity !== car.entities.lock || this.entity(car.entities.lock)?.state !== 'locked'}
+            @click=${() => this.confirmUnlock()}>${icon('mdi:lock')}Unlock</button>` : undefined,
       })}`;
   }
 }

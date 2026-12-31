@@ -28,7 +28,10 @@ const stateOf = (entity?: EntityState) =>
     .trim()
     .toLowerCase();
 const readable = (value: string) =>
-  value.replaceAll('_', ' ').replace(/^./, (first) => first.toUpperCase());
+  value
+    .replaceAll('_', ' ')
+    .replace(/^./, (first) => first.toUpperCase())
+    .replace(/\b[ad]c\b/gi, (current) => current.toUpperCase());
 
 /** Do not turn empty telemetry into zero, or invalid percentages into healthy data. */
 export function numberValue(entity?: EntityState): number | undefined {
